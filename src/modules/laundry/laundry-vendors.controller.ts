@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { IdempotencyInterceptor } from '../../shared/interceptors/idempotency.interceptor';
 import { StaffRole } from '@prisma/client';
 import { LaundryVendorsService } from './laundry-vendors.service';
 import {
@@ -12,6 +13,7 @@ import {
   UpdateLaundryVendorDto,
   UpsertLaundryReviewDto,
 } from './dto/laundry-vendor.dto';
+import { CreateLaundryVendorPayoutDto, LaundryStatementQueryDto } from './dto/laundry-vendor-payout.dto';
 import { CustomerGuard } from '../../shared/guards/customer.guard';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../shared/guards/roles.guard';
@@ -108,5 +110,27 @@ export class AdminLaundryVendorsController {
   @Delete('reviews/:id')
   removeReview(@Param('id') id: string) {
     return this.vendors.adminRemoveReview(id);
+  }
+
+  // Commission and what the vendor is owed (?from=&to= for a period).
+  @Get('vendors/:id/statement')
+  statement(@Param('id') id: string, @Query() q: LaundryStatementQueryDto) {
+    return this.vendors.statement(id, q.from ? new Date(q.from) : undefined, q.to ? new Date(q.to) : undefined);
+  }
+
+  @Get('vendors/:id/payouts')
+  payouts(@Param('id') id: string) {
+    return this.vendors.listPayouts(id);
+  }
+
+  // A retry with the same Idempotency-Key returns the first payout.
+  @Post('vendors/:id/payouts')
+  @UseInterceptors(IdempotencyInterceptor)
+  createPayout(
+    @Param('id') id: string,
+    @Body() dto: CreateLaundryVendorPayoutDto,
+    @CurrentUser() user: { userId: string },
+  ) {
+    return this.vendors.createPayout(id, dto, user.userId);
   }
 }

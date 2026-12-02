@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { laundrySplit } from './settlement';
 import { LaundryVendorStatus, Prisma, StaffRole } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
@@ -9,6 +10,17 @@ import {
   UpdateLaundryVendorDto,
   UpsertLaundryReviewDto,
 } from './dto/laundry-vendor.dto';
+import { CreateLaundryVendorPayoutDto } from './dto/laundry-vendor-payout.dto';
+
+// Orders that count towards what a vendor earned: completed, not refunded.
+const EARNING_ORDERS = (vendorId: string): Prisma.LaundryOrderWhereInput => ({
+  vendorId,
+  status: 'COMPLETED',
+  OR: [{ payment: { is: null } }, { payment: { is: { status: { not: 'REFUNDED' } } } }],
+});
+
+const money = (pesewas: number) => (pesewas / 100).toFixed(2);
+const toPesewas = (v: unknown) => Math.round(Number(v ?? 0) * 100);
 
 // What customers see of a vendor (no commission).
 const PUBLIC_VENDOR_SELECT = {
@@ -250,5 +262,114 @@ export class LaundryVendorsService {
   private notFound(e: unknown, message: string) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') return new NotFoundException(message);
     return e;
+  }
+
+  // ───────── Settlement (commission and payouts) ─────────
+
+  /**
+   * What a vendor earned and is owed. Totals for orders placed in
+   * [from, to) when given (all time otherwise); `owed` is always all-time
+   * earnings less all payouts. Money as 2-decimal strings.
+   */
+  async statement(vendorId: string, from?: Date, to?: Date) {
+    const vendor = await this.prisma.laundryVendor.findUnique({
+      where: { id: vendorId },
+      select: { id: true, name: true, commissionRate: true },
+    });
+    if (!vendor) throw new NotFoundException('Laundry vendor not found');
+
+    const period = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {};
+    const [periodTotals, allTotals, paid] = await Promise.all([
+      this.earnings(this.prisma, vendorId, vendor.commissionRate, period),
+      from || to ? this.earnings(this.prisma, vendorId, vendor.commissionRate, {}) : null,
+      this.prisma.laundryVendorPayout.aggregate({ where: { vendorId }, _sum: { amount: true } }),
+    ]);
+    const all = allTotals ?? periodTotals;
+    const paidOut = toPesewas(paid._sum.amount);
+
+    return {
+      vendor: { id: vendor.id, name: vendor.name, commissionRate: vendor.commissionRate === null ? null : Number(vendor.commissionRate) },
+      period: { from: from?.toISOString() ?? null, to: to?.toISOString() ?? null },
+      completedOrders: periodTotals.orders,
+      washingTotal: money(periodTotals.gross),
+      commission: money(periodTotals.commission),
+      vendorEarnings: money(periodTotals.vendor),
+      allTime: { vendorEarnings: money(all.vendor), paidOut: money(paidOut), owed: money(all.vendor - paidOut) },
+    };
+  }
+
+  // Sums the split of earning orders. Orders placed before the split was
+  // stored use the vendor's current rate.
+  private async earnings(
+    db: Pick<Prisma.TransactionClient, 'laundryOrder'>,
+    vendorId: string,
+    currentRate: Prisma.Decimal | null,
+    extra: Prisma.LaundryOrderWhereInput,
+  ) {
+    const base = { ...EARNING_ORDERS(vendorId), ...extra };
+    const [stored, legacy] = await Promise.all([
+      db.laundryOrder.aggregate({
+        where: { ...base, vendorEarning: { not: null } },
+        _sum: { laundryTotal: true, commissionAmount: true, vendorEarning: true },
+        _count: { _all: true },
+      }),
+      db.laundryOrder.aggregate({
+        where: { ...base, vendorEarning: null },
+        _sum: { laundryTotal: true },
+        _count: { _all: true },
+      }),
+    ]);
+    const legacySplit = laundrySplit(Number(legacy._sum.laundryTotal ?? 0), currentRate === null ? 0 : Number(currentRate));
+    return {
+      orders: stored._count._all + legacy._count._all,
+      gross: toPesewas(stored._sum.laundryTotal) + toPesewas(legacy._sum.laundryTotal),
+      commission: toPesewas(stored._sum.commissionAmount) + toPesewas(legacySplit.commissionAmount),
+      vendor: toPesewas(stored._sum.vendorEarning) + toPesewas(legacySplit.vendorEarning),
+    };
+  }
+
+  listPayouts(vendorId: string) {
+    return this.prisma.laundryVendorPayout.findMany({
+      where: { vendorId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  /**
+   * Records money sent to a vendor. It can't exceed what they're owed. The
+   * vendor row is locked and the check and insert run in one serializable
+   * transaction, so two admins can't pay out the same balance.
+   */
+  async createPayout(vendorId: string, dto: CreateLaundryVendorPayoutDto, adminId: string) {
+    const vendor = await this.prisma.laundryVendor.findUnique({ where: { id: vendorId }, select: { commissionRate: true } });
+    if (!vendor) throw new NotFoundException('Laundry vendor not found');
+    const amountPesewas = Math.round(dto.amount * 100);
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM laundry_vendors WHERE id = ${vendorId} FOR UPDATE`;
+        const earned = await this.earnings(tx, vendorId, vendor.commissionRate, {});
+        const paid = await tx.laundryVendorPayout.aggregate({ where: { vendorId }, _sum: { amount: true } });
+        const owed = earned.vendor - toPesewas(paid._sum.amount);
+        if (amountPesewas > owed) {
+          throw new BadRequestException({
+            message: `That's more than this vendor is owed (GHS ${money(owed)})`,
+            code: 'MORE_THAN_OWED',
+          });
+        }
+        return tx.laundryVendorPayout.create({
+          data: {
+            vendorId,
+            amount: new Prisma.Decimal(money(amountPesewas)),
+            method: dto.method ?? 'MOBILE_MONEY',
+            reference: dto.reference?.trim() || null,
+            note: dto.note?.trim() || null,
+            createdById: adminId,
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 }
