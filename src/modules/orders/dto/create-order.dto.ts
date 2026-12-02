@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsDateString,
   IsEnum,
   IsInt,
   IsNumber,
@@ -93,4 +94,11 @@ export class CreateOrderDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  // Marketplace only: the start of the delivery window the customer picked,
+  // one of GET /orders/delivery-windows. Without it the earliest window is
+  // used (older apps).
+  @IsOptional()
+  @IsDateString()
+  deliveryWindowStart?: string;
 }

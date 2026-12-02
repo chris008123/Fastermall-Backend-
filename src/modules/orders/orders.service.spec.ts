@@ -377,3 +377,52 @@ describe('OrdersService cancel and expiry restock', () => {
     expect(json).toContain('"status":{"not":"SUCCESSFUL"}');
   });
 });
+
+describe('OrdersService marketplace: the customer picks the delivery window', () => {
+  const market = (extra: any = {}) =>
+    ({ type: 'MARKETPLACE', items: [{ productId: 'p1', quantity: 1 }], ...extra }) as any;
+  function marketSetup(now: string) {
+    const s = setup([], '0', 5);
+    (s.svc as any).marketplace = {
+      getProductsByIds: jest.fn().mockResolvedValue([{ id: 'p1', price: 20, stock: 9, name: 'P' }]),
+      reserveStock: jest.fn(),
+      releaseStock: jest.fn(),
+    };
+    jest.spyOn(s.svc as any, 'now').mockReturnValue(new Date(now));
+    return s;
+  }
+
+  it('lists six windows from the earliest one', () => {
+    const { svc } = marketSetup('2026-12-02T10:30:00Z');
+    const { windows } = svc.getCheckoutWindows();
+    expect(windows).toHaveLength(6);
+    expect(windows[0]).toMatchObject({ slot: 'AFTERNOON', start: '2026-12-02T16:00:00.000Z' });
+  });
+
+  it('books the window the customer chose', async () => {
+    const { svc, created } = marketSetup('2026-12-02T10:30:00Z');
+    await svc.createOrder('u1', market({ deliveryWindowStart: '2026-12-03T10:00:00.000Z' }));
+    expect(created[0]).toMatchObject({
+      deliveryWindowStart: new Date('2026-12-03T10:00:00Z'),
+      deliveryWindowEnd: new Date('2026-12-03T12:00:00Z'),
+      originalWindowStart: new Date('2026-12-03T10:00:00Z'),
+    });
+  });
+
+  it('uses the earliest window when none is sent (older apps)', async () => {
+    const { svc, created } = marketSetup('2026-12-02T10:30:00Z');
+    await svc.createOrder('u1', market());
+    expect(created[0].deliveryWindowStart).toEqual(new Date('2026-12-02T16:00:00Z'));
+  });
+
+  it('refuses a window that was not offered (past, too far ahead or not a slot) before taking stock', async () => {
+    const { svc, created } = marketSetup('2026-12-02T10:30:00Z');
+    for (const start of ['2026-12-02T10:00:00Z', '2026-12-09T10:00:00Z', '2026-12-03T13:00:00Z']) {
+      const err = await svc.createOrder('u1', market({ deliveryWindowStart: start })).catch((e) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(err.getResponse()).toMatchObject({ code: 'WINDOW_NOT_AVAILABLE' });
+    }
+    expect((svc as any).marketplace.reserveStock).not.toHaveBeenCalled();
+    expect(created).toHaveLength(0);
+  });
+});

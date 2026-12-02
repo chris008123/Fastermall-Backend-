@@ -47,6 +47,14 @@ export class OrdersController {
     return this.ordersService.countMyOrders(user.userId);
   }
 
+  // Marketplace checkout: the delivery windows the customer can pick from
+  // (send one back as deliveryWindowStart). Declared before :id.
+  @UseGuards(CustomerGuard)
+  @Get('delivery-windows')
+  checkoutWindows() {
+    return this.ordersService.getCheckoutWindows();
+  }
+
   // The order's delivery window and the windows it may be moved to.
   @UseGuards(CustomerGuard)
   @Get(':id/delivery-windows')

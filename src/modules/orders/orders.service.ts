@@ -38,7 +38,7 @@ import { normalizeOrderPaymentMethod } from '../payments/payment-methods';
 import { lineKey, OptionChoice, priceWithOptions } from '../food/menu-options';
 import {
   allowedWindows,
-  assignWindow,
+  checkoutWindows,
   DeliveryWindow,
   presentWindow,
   windowStartingAt,
@@ -352,10 +352,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
     const totalAmount = subtotal + deliveryFee;
 
-    // Marketplace orders are delivered in a fixed window decided by the time
-    // the order is placed (food orders are delivered straight away).
+    // Marketplace orders are delivered in a window the customer picked from
+    // GET /orders/delivery-windows, or the earliest one when they didn't
+    // (older apps). Food orders are delivered straight away.
     const window =
-      dto.type === OrderType.MARKETPLACE ? assignWindow(this.now()) : null;
+      dto.type === OrderType.MARKETPLACE ? this.pickWindow(dto.deliveryWindowStart) : null;
 
     // Take the stock first, atomically (all lines or none). If anything
     // below fails, give it back.
@@ -476,6 +477,27 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     this.events.emit('order.created', orderWithDelivery);
 
     return orderWithDelivery ? withDeliveryWindow(orderWithDelivery) : orderWithDelivery;
+  }
+
+  /** The windows a marketplace customer can choose from right now. */
+  getCheckoutWindows() {
+    return { windows: checkoutWindows(this.now()).map(presentWindow) };
+  }
+
+  // The window the customer chose, if it is one they were offered.
+  private pickWindow(start: string | undefined): DeliveryWindow {
+    const offered = checkoutWindows(this.now());
+    if (!start) return offered[0];
+    const at = new Date(start).getTime();
+    const chosen = offered.find((w) => w.start.getTime() === at);
+    if (!chosen) {
+      throw new BadRequestException({
+        message: 'That delivery time is no longer available. Pick another one.',
+        code: 'WINDOW_NOT_AVAILABLE',
+        windows: offered.map(presentWindow),
+      });
+    }
+    return chosen;
   }
 
   // How many orders the customer has placed, laundry included (the profile's
