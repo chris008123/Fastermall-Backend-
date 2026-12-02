@@ -130,6 +130,24 @@ Each feature is planned as its own branch, merged into `main`, following the exi
 - [x] 682 tests pass; build clean. Not run against a real database (the throwaway Postgres stays off because of low memory).
 - [ ] *Pending decisions:* commission and payouts to vendors (only `commissionRate` is stored), vendor self-registration (admins onboard vendors for now), and review moderation rules beyond admin deletion.
 
+### 2 Dec 2026: fixes and the pending decisions `[x]`
+Decisions taken on 2 Dec 2026 (see `BUSINESS_LOGIC.md` for the full rules):
+- [x] **Paid before dispatch.** Food jobs reach riders only once paid. Before this, a rider could accept an unpaid order and pay the restaurant for it.
+- [x] **Unpaid laundry orders expire** (new `CANCELLED` status), and a cancelled order can't be paid.
+- [x] **Failure reason (R1b)** on failed deliveries; admins are alerted.
+- [x] **Marketplace windows:** the customer picks one of the next six morning/afternoon windows at checkout.
+- [x] **Laundry 5–8 PM:** collected the same evening if ordered before the cut-off (admin setting, default 17:00), returned the next evening; evening run sheet for staff.
+- [x] **Marketplace commitment:** delivery fee paid at checkout by weight class (heaviest item, once, less a seasonal discount; admin-set amounts), items paid by MoMo on delivery (balance payment); admins can't mark delivered until paid. Behind `marketplaceCommitmentEnabled` (off) until the app supports it.
+- [x] **Laundry commission:** split stored per order, admin statement and payouts (one vendor for now).
+- [x] **Partner account deletion and data export.**
+- [x] **Partner documents virus-scanned** with ClamAV when `CLAMAV_HOST` is set.
+- [x] **Food vendor and menu photos**, and **cropping** on uploads.
+- [x] **Demand board** for partners (no map: no coordinates, no live location).
+- [x] Fixed: `partnerDocumentsRequired` couldn't be set (missing from the settings DTO).
+- [-] Two-factor login: skipped for now (user, 2 Dec).
+- [ ] Not run against a real database (no local Postgres): the six migrations were checked with `prisma migrate diff` only.
+- [ ] Still open: paying for an accepted pre-order quote (decision needed), rider pay R4 items, window capacity limits.
+
 ---
 
 ## 3. Not doing now (PENDING in the requirements doc)
@@ -196,3 +214,4 @@ After each step: `npm test`, `npm run build`, then update this log, `README.md` 
 | 13 Nov 2026 | Image conversion | Admin product and promotion uploads converted to WebP (max 1600 px, metadata removed) with 400 px product thumbnails. All 40 migrations verified on a throwaway Postgres (empty and with pre-multivendor laundry data): no drift, laundry data moved as intended. Server booted against it; upload, 403 and refund-list routes checked over HTTP. 743 tests pass. |
 | 17 Nov 2026 | Admin safeguards | Found by comparing the admin console with this backend. Order status moves forward only (no REFUNDED by hand, closed orders stay closed, conditional write). Idempotency-Key on admin payouts and refunds (existing interceptor). An admin's password or email can only be changed with the acting admin's own password. Optional `partnerDocumentsRequired` setting (off by default) gates going online and taking deliveries on approved documents. Admin list of all product designs. Fee check accepts 4.35 and similar. No migration. 790 tests pass. |
 | 20 Nov 2026 | Promotion animations | Lottie upload, preset catalogue, entrance/effect/loop theme, preview and counters (see 2.1). 848 tests pass; build clean. Migration SQL matches `prisma migrate diff` from the previous schema. Not run against a real database or Supabase (no local Postgres). |
+| 2 Dec 2026 | Fixes and pending decisions | Paid-before-dispatch, laundry expiry and 5–8 PM windows, failure reasons, checkout window choice, marketplace commitment, laundry commission, partner deletion/export, virus scan, food photos and cropping, demand board, settings DTO fix. Six additive migrations, checked with `prisma migrate diff`. Not run on a real database. |
