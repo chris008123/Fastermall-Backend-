@@ -11,11 +11,13 @@ import { PresenceService } from './presence.service';
 import { PreferencesController } from './preferences.controller';
 import { PreferencesService } from './preferences.service';
 import { StaffModule } from '../staff/staff.module';
+import { PartnerAccountController } from './partner-account.controller';
+import { PartnerAccountService } from './partner-account.service';
 
 @Module({
   imports: [StaffModule],
-  controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController],
-  providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService],
+  controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController, PartnerAccountController],
+  providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService, PartnerAccountService],
   exports: [LogisticsService],
 })
 export class LogisticsModule {}
