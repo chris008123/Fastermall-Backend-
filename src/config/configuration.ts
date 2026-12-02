@@ -11,6 +11,12 @@ export default () => ({
     maxBytes: parseInt(process.env.PRODUCT_IMAGE_MAX_BYTES || String(5 * 1024 * 1024), 10),
     maxPerProduct: parseInt(process.env.PRODUCT_IMAGES_MAX || '5', 10),
   },
+  virusScan: {
+    // ClamAV daemon (clamd). Unset: uploads are not scanned.
+    clamavHost: process.env.CLAMAV_HOST || undefined,
+    clamavPort: parseInt(process.env.CLAMAV_PORT || '3310', 10),
+    timeoutMs: parseInt(process.env.CLAMAV_TIMEOUT_MS || '30000', 10),
+  },
   foodImages: {
     // PUBLIC Supabase bucket for food vendor and menu item photos, created
     // automatically on first upload.

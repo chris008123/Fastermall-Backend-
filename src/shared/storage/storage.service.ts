@@ -66,6 +66,13 @@ export class StorageService {
     return { size: Number(meta.size ?? 0), contentType: String(meta.mimetype ?? '') };
   }
 
+  /** The bytes of a private document (e.g. to virus-scan it). */
+  async download(path: string): Promise<Buffer> {
+    const { data, error } = await this.storage().download(path);
+    if (error || !data) this.unavailable('download', error);
+    return Buffer.from(await data.arrayBuffer());
+  }
+
   /** Best effort: never throws. */
   async remove(path: string) {
     try {

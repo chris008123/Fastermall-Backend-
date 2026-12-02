@@ -13,11 +13,12 @@ import { PreferencesService } from './preferences.service';
 import { StaffModule } from '../staff/staff.module';
 import { PartnerAccountController } from './partner-account.controller';
 import { PartnerAccountService } from './partner-account.service';
+import { VirusScanner } from '../../shared/security/virus-scanner';
 
 @Module({
   imports: [StaffModule],
   controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController, PartnerAccountController],
-  providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService, PartnerAccountService],
+  providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService, PartnerAccountService, VirusScanner],
   exports: [LogisticsService],
 })
 export class LogisticsModule {}

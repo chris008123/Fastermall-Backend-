@@ -3,7 +3,10 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +14,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DocumentStatus, DocumentType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../shared/storage/storage.service';
+import { VirusScanner } from '../../shared/security/virus-scanner';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { ReviewDocumentDto } from './dto/admin-documents.dto';
 
@@ -67,17 +71,21 @@ export function partnerVerification(
  * Partner verification documents. Files go phone -> private storage through a
  * signed upload URL; this service only handles the paperwork around them.
  *
- * Not done here: virus scanning. Files are only ever opened by admins through a
- * 60-second signed link, but put a scanner (for example ClamAV on upload
- * events) in front of them before opening this to many partners.
+ * Virus scanning: when CLAMAV_HOST is set, every file is scanned with
+ * ClamAV when the upload is completed; an infected file is deleted and
+ * refused. Files are only ever opened by admins through a 60-second signed
+ * link.
  */
 @Injectable()
 export class DocumentsService {
+  private readonly logger = new Logger(DocumentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly config: ConfigService,
     private readonly events: EventEmitter2,
+    @Optional() private readonly scanner?: VirusScanner,
   ) {}
 
   private get maxBytes() {
@@ -201,6 +209,29 @@ export class DocumentsService {
         message: !sizeOk ? 'The file is too large or empty' : 'The file type does not match what you said',
         code: 'FILE_NOT_ACCEPTED',
       });
+    }
+
+    // Virus scan (when CLAMAV_HOST is set) before an admin ever opens it.
+    if (this.scanner?.enabled) {
+      let result;
+      try {
+        result = await this.scanner.scan(await this.storage.download(doc.storagePath));
+      } catch (error) {
+        // Left as UPLOADING: calling complete again retries the scan.
+        this.logger.error(`Virus scan failed for document ${doc.id}: ${(error as Error).message}`);
+        throw new ServiceUnavailableException({
+          message: 'We could not check your file just now. Try again in a minute.',
+          code: 'SCAN_UNAVAILABLE',
+        });
+      }
+      if (!result.clean) {
+        await this.storage.remove(doc.storagePath);
+        await this.prisma.partnerDocument.delete({ where: { id: doc.id } });
+        throw new UnprocessableEntityException({
+          message: 'This file was refused by our virus check. Upload a fresh photo or scan of the document.',
+          code: 'FILE_INFECTED',
+        });
+      }
     }
 
     const done = await this.prisma.partnerDocument.update({

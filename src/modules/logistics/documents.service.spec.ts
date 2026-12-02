@@ -79,6 +79,40 @@ describe('DocumentsService', () => {
   });
 
   describe('completeUpload', () => {
+    describe('virus scan (CLAMAV_HOST set)', () => {
+      const scanWith = (result: any) => {
+        storage.download = jest.fn().mockResolvedValue(Buffer.from('file'));
+        const scanner = { enabled: true, scan: jest.fn(result) };
+        svc = new DocumentsService(prisma, storage, config, events as unknown as EventEmitter2, scanner as any);
+        return scanner;
+      };
+
+      it('a clean file is queued for review', async () => {
+        const scanner = scanWith(() => Promise.resolve({ clean: true }));
+        await expect(svc.completeUpload('s1', 'doc1')).resolves.toMatchObject({ status: 'PENDING' });
+        expect(storage.download).toHaveBeenCalledWith('partners/p1/doc1.jpg');
+        expect(scanner.scan).toHaveBeenCalled();
+      });
+
+      it('an infected file is deleted and refused', async () => {
+        scanWith(() => Promise.resolve({ clean: false, signature: 'Eicar-Test-Signature' }));
+        const err: any = await svc.completeUpload('s1', 'doc1').catch((e) => e);
+        expect(err.getResponse().code).toBe('FILE_INFECTED');
+        expect(storage.remove).toHaveBeenCalledWith('partners/p1/doc1.jpg');
+        expect(prisma.partnerDocument.delete).toHaveBeenCalled();
+        expect(prisma.partnerDocument.update).not.toHaveBeenCalled();
+      });
+
+      it('a scanner outage leaves it uploading so the partner can retry (503)', async () => {
+        scanWith(() => Promise.reject(new Error('ECONNREFUSED')));
+        const err: any = await svc.completeUpload('s1', 'doc1').catch((e) => e);
+        expect(err.getStatus()).toBe(503);
+        expect(err.getResponse().code).toBe('SCAN_UNAVAILABLE');
+        expect(prisma.partnerDocument.update).not.toHaveBeenCalled();
+        expect(prisma.partnerDocument.delete).not.toHaveBeenCalled();
+      });
+    });
+
     it('checks the real file and queues it for review', async () => {
       const out: any = await svc.completeUpload('s1', 'doc1');
       expect(prisma.partnerDocument.update).toHaveBeenCalledWith({ where: { id: 'doc1' }, data: { status: 'PENDING', sizeBytes: 2000 } });
