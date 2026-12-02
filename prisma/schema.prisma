@@ -46,43 +46,50 @@ model User {
 }
 
 model StaffUser {
-  id                  String                  @id @default(uuid())
-  email               String?                 @unique
-  phone               String?                 @unique
-  passwordHash        String
-  fullName            String
-  role                StaffRole
-  isVerified          Boolean                 @default(false)
+  id                      String                  @id @default(uuid())
+  email                   String?                 @unique
+  phone                   String?                 @unique
+  passwordHash            String
+  fullName                String
+  role                    StaffRole
+  isVerified              Boolean                 @default(false)
   // Deactivated accounts can't sign in, and their existing tokens are refused.
-  isActive            Boolean                 @default(true)
-  deactivatedAt       DateTime?
-  // The partner deleted their own account: personal fields are wiped and it
-  // can't be reactivated. The row stays for deliveries and money records.
-  deletedAt           DateTime?
+  isActive                Boolean                 @default(true)
+  deactivatedAt           DateTime?
+  // The account was deleted (by its owner after the 48-hour wait, or by an
+  // admin): personal fields are wiped and it can't be reactivated. The row
+  // stays for deliveries and money records.
+  deletedAt               DateTime?
+  // A partner asked to delete their account: it is deleted at
+  // deletionScheduledFor (48 hours later) unless they cancel.
+  // deletionForfeitsBalance: they agreed to lose what they are still owed.
+  deletionRequestedAt     DateTime?
+  deletionScheduledFor    DateTime?
+  deletionForfeitsBalance Boolean                 @default(false)
   // Login lockout and self-service password reset (see StaffService).
-  failedLoginAttempts Int                     @default(0)
-  lockedUntil         DateTime?
-  resetCodeHash       String?
-  resetExpiresAt      DateTime?
-  resetAttempts       Int                     @default(0)
+  failedLoginAttempts     Int                     @default(0)
+  lockedUntil             DateTime?
+  resetCodeHash           String?
+  resetExpiresAt          DateTime?
+  resetAttempts           Int                     @default(0)
   // Added by migration 20261017130000_account_lockout but never used: staff
   // lockout uses failedLoginAttempts / lockedUntil above.
-  loginFailures       Int                     @default(0)
-  loginLockedUntil    DateTime?
-  createdAt           DateTime                @default(now())
-  updatedAt           DateTime                @updatedAt
-  sessions            StaffSession[]
-  deliveryProfile     DeliveryPartnerProfile?
-  notifications       Notification[]
-  devices             Device[]
-  claimedDeliveries   Delivery[]
-  ticketReplies       SupportTicketReply[]
-  supportTickets      SupportTicket[]
-  ownedVendors        FoodVendor[]            @relation("VendorOwner")
+  loginFailures           Int                     @default(0)
+  loginLockedUntil        DateTime?
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+  sessions                StaffSession[]
+  deliveryProfile         DeliveryPartnerProfile?
+  notifications           Notification[]
+  devices                 Device[]
+  claimedDeliveries       Delivery[]
+  ticketReplies           SupportTicketReply[]
+  supportTickets          SupportTicket[]
+  ownedVendors            FoodVendor[]            @relation("VendorOwner")
   // LAUNDRY_STAFF: the laundry vendor they work for (null = Fastermall
   // Laundry, the original in-house service).
-  laundryVendorId     String?
-  laundryVendor       LaundryVendor?          @relation(fields: [laundryVendorId], references: [id], onDelete: SetNull)
+  laundryVendorId         String?
+  laundryVendor           LaundryVendor?          @relation(fields: [laundryVendorId], references: [id], onDelete: SetNull)
 
   @@map("staff_users")
 }
