@@ -305,6 +305,9 @@ model Order {
   // (`balancePayment`). 0 when everything is paid up front.
   amountDueOnDelivery Decimal     @default(0) @db.Decimal(10, 2)
   balancePayment      Payment?    @relation("BalancePayment")
+  // The customer cancelled a commitment order: its delivery fee is kept (not
+  // refunded, by design), so it isn't listed as needing a refund.
+  feeForfeited        Boolean     @default(false)
 
   @@unique([customerId, idempotencyKey])
   @@index([deliveryWindowStart])
