@@ -28,6 +28,11 @@ describe('SettingsService', () => {
       whatsappContactNumber: '',
       partnerDocumentsRequired: false,
       laundryPickupCutoffHour: 17,
+      marketplaceCommitmentEnabled: false,
+      commitmentFeeNormal: 15,
+      commitmentFeeMedium: 30,
+      commitmentFeeHeavy: 50,
+      commitmentDiscountPercent: 0,
     });
   });
 
@@ -152,6 +157,12 @@ describe('SettingsController', () => {
       whatsappContactNumber: null,
       whatsappUrl: null,
       laundryHours: { start: '17:00', end: '20:00', sameDayCutoff: '17:00' },
+      marketplaceCommitment: {
+        enabled: false,
+        fees: { NORMAL: 15, MEDIUM: 30, HEAVY: 50 },
+        discountPercent: 0,
+        payOnDeliveryMethods: ['MOBILE_MONEY'],
+      },
     });
   });
 

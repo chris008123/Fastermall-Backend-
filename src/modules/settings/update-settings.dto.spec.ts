@@ -16,6 +16,11 @@ describe('UpdateSettingsDto', () => {
     whatsappContactNumber: '233241234567',
     partnerDocumentsRequired: true,
     laundryPickupCutoffHour: 17,
+    marketplaceCommitmentEnabled: true,
+    commitmentFeeNormal: 15,
+    commitmentFeeMedium: 30,
+    commitmentFeeHeavy: 50,
+    commitmentDiscountPercent: 12.5,
   };
 
   it.each(SETTING_KEYS)('accepts %s', async (key) => {

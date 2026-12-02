@@ -30,4 +30,22 @@ export class UpdateSettingsDto {
   // Laundry orders placed before this hour are collected the same evening.
   @IsOptional() @IsInt() @Min(0) @Max(20)
   laundryPickupCutoffHour?: number;
+
+  // Marketplace commitment: delivery fee by weight class paid at checkout,
+  // items paid on delivery.
+  @IsOptional() @IsBoolean()
+  marketplaceCommitmentEnabled?: boolean;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000)
+  commitmentFeeNormal?: number;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000)
+  commitmentFeeMedium?: number;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000)
+  commitmentFeeHeavy?: number;
+
+  // Seasonal discount on the commitment fee.
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100)
+  commitmentDiscountPercent?: number;
 }

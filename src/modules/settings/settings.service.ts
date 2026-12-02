@@ -39,6 +39,20 @@ export interface PlatformSettings {
    * 0–20; default 17 (5 PM).
    */
   laundryPickupCutoffHour: number;
+  /**
+   * Marketplace commitment. When on, a marketplace customer pays only the
+   * delivery fee online at checkout (the fee of the heaviest item's weight
+   * class, once per order, less the seasonal discount) and pays for the items
+   * by Mobile Money on delivery. Off by default: switch it on once the
+   * customer app can pay the balance on delivery.
+   */
+  marketplaceCommitmentEnabled: boolean;
+  /** Delivery (commitment) fee per weight class, GHS. */
+  commitmentFeeNormal: number;
+  commitmentFeeMedium: number;
+  commitmentFeeHeavy: number;
+  /** Seasonal discount on the commitment fee, 0–100 %. */
+  commitmentDiscountPercent: number;
 }
 
 export type SettingKey = keyof PlatformSettings;
@@ -85,6 +99,14 @@ const RULES: Record<SettingKey, Rule> = {
   partnerDocumentsRequired: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
   laundryPickupCutoffHour: (v) =>
     Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 20 ? null : 'must be a whole hour from 0 to 20',
+  marketplaceCommitmentEnabled: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
+  commitmentFeeNormal: money,
+  commitmentFeeMedium: money,
+  commitmentFeeHeavy: money,
+  commitmentDiscountPercent: (v) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6
+      ? null
+      : 'must be a percentage from 0 to 100 with at most 2 decimals',
 };
 
 // Applied to incoming values before the rules run.
@@ -113,6 +135,11 @@ export class SettingsService {
       whatsappContactNumber: '',
       partnerDocumentsRequired: false,
       laundryPickupCutoffHour: 17,
+      marketplaceCommitmentEnabled: false,
+      commitmentFeeNormal: 15,
+      commitmentFeeMedium: 30,
+      commitmentFeeHeavy: 50,
+      commitmentDiscountPercent: 0,
     };
   }
 

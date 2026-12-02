@@ -8,6 +8,7 @@ import { Roles } from '../../shared/decorators/roles.decorator';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { ACCEPTED_PAYMENT_METHODS } from '../payments/payment-methods';
 import { LAUNDRY_WINDOW_END_HOUR, LAUNDRY_WINDOW_START_HOUR } from '../../shared/utils/laundry-windows';
+import { commitmentFeeTable } from '../orders/commitment';
 
 const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
@@ -37,6 +38,15 @@ export class SettingsController {
         start: hhmm(LAUNDRY_WINDOW_START_HOUR),
         end: hhmm(LAUNDRY_WINDOW_END_HOUR),
         sameDayCutoff: hhmm(s.laundryPickupCutoffHour),
+      },
+      // Marketplace commitment: when enabled, checkout charges only the
+      // delivery fee of the heaviest item's class (fees below are after the
+      // seasonal discount); the items are paid by Mobile Money on delivery.
+      marketplaceCommitment: {
+        enabled: s.marketplaceCommitmentEnabled,
+        fees: commitmentFeeTable(s),
+        discountPercent: s.commitmentDiscountPercent,
+        payOnDeliveryMethods: ['MOBILE_MONEY'],
       },
     };
   }
