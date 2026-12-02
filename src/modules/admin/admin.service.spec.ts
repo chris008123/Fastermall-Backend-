@@ -89,7 +89,7 @@ describe('AdminService lists', () => {
     expect(prisma.payment.findMany.mock.calls[0][0].where).toEqual({
       status: 'SUCCESSFUL',
       OR: [
-        { order: { is: { status: 'CANCELLED' } } },
+        { order: { is: { status: 'CANCELLED', feeForfeited: false } } },
         { balanceOrder: { is: { status: 'CANCELLED' } } },
       ],
     });

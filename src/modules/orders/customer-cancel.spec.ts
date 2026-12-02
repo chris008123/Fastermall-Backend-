@@ -12,6 +12,7 @@ function setup(order: Record<string, unknown> | null, opts: { flipped?: number; 
     order: {
       findFirst: jest.fn().mockResolvedValue(order),
       findUnique: jest.fn().mockResolvedValue(order ? { ...order, status: 'CANCELLED' } : null),
+      update: jest.fn().mockResolvedValue({}),
     },
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
@@ -83,3 +84,23 @@ describe('OrdersService.cancelByCustomer', () => {
     expect(payments.refund).not.toHaveBeenCalled();
   });
 });
+
+describe('commitment orders (decided 3 Dec 2026)', () => {
+  const commitment = (over: Record<string, unknown> = {}) =>
+    order({ amountDueOnDelivery: '3340.00', payment: { id: 'fee1', status: 'SUCCESSFUL', amount: '50.00' }, balancePayment: null, ...over });
+
+  it('the customer cancelling keeps the delivery fee, and marks it so it is not owed back', async () => {
+    const { svc, prisma, payments } = setup(commitment());
+    await expect(svc.cancelByCustomer('o1', 'u1')).resolves.toEqual({ id: 'o1', status: 'CANCELLED', refund: 'NOT_PAID', deliveryFeeKept: '50.00' });
+    expect(payments.refund).not.toHaveBeenCalled();
+    expect(prisma.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { feeForfeited: true } });
+  });
+
+  it('items already paid are still refunded', async () => {
+    const { svc, payments } = setup(commitment({ balancePayment: { id: 'bal1', status: 'SUCCESSFUL', amount: '3340.00' } }));
+    await expect(svc.cancelByCustomer('o1', 'u1')).resolves.toMatchObject({ refund: 'REFUNDED', deliveryFeeKept: '50.00' });
+    expect(payments.refund).toHaveBeenCalledTimes(1);
+    expect(payments.refund).toHaveBeenCalledWith('bal1', 'customer:u1', 'Cancelled by the customer');
+  });
+});
+

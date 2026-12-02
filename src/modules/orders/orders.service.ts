@@ -99,8 +99,10 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
    * The customer cancels their own marketplace or food order (POST
    * /orders/:id/cancel). Allowed until the vendor starts preparing it
    * (PENDING or CONFIRMED); stock goes back and a partner already assigned is
-   * told. An order paid online is refunded automatically; if the provider
-   * refuses, the order stays cancelled and the payment is left SUCCESSFUL so
+   * told. What was paid online is refunded automatically, except the
+   * delivery fee of a marketplace commitment order: that is the customer's
+   * commitment and is kept (decided 3 Dec 2026). If the provider refuses a
+   * refund, the order stays cancelled and the payment is left SUCCESSFUL so
    * an admin can refund it from the console (`refund: "PENDING_ADMIN"`).
    */
   async cancelByCustomer(id: string, userId: string) {
@@ -121,9 +123,14 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
+    const commitment = Number(order.amountDueOnDelivery) > 0;
     const cancelled = await this.cancelAndRestock(order, cancellable);
     if (!cancelled) {
       throw new ConflictException({ message: 'This order just changed. Refresh and try again.', code: 'ORDER_CHANGED' });
+    }
+    const feeKept = commitment && order.payment?.status === 'SUCCESSFUL';
+    if (feeKept) {
+      await this.prisma.order.update({ where: { id }, data: { feeForfeited: true } });
     }
 
     const fresh = await this.prisma.order.findUnique({
@@ -132,42 +139,52 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     });
     if (fresh) this.events.emit('order.status.updated', fresh);
 
-    let refund: 'NOT_PAID' | 'REFUNDED' | 'PENDING_ADMIN' = 'NOT_PAID';
-    if (order.payment?.status === 'SUCCESSFUL') {
+    const refund = await this.refundPaid(
+      id,
+      [commitment ? null : order.payment, order.balancePayment],
+      `customer:${userId}`,
+      'Cancelled by the customer',
+    );
+
+    return {
+      id,
+      status: OrderStatus.CANCELLED,
+      refund,
+      // Commitment orders: the delivery fee is not refunded.
+      ...(feeKept ? { deliveryFeeKept: String(order.payment!.amount) } : {}),
+    };
+  }
+
+  /**
+   * Refunds each of these payments that went through. Returns NOT_PAID when
+   * none had, REFUNDED when all went back, or PENDING_ADMIN when the
+   * provider refused one (admins are told and it shows under needsRefund).
+   */
+  private async refundPaid(
+    orderId: string,
+    payments: ({ id: string; status: string; amount: unknown } | null | undefined)[],
+    actor: string,
+    reason: string,
+  ): Promise<'NOT_PAID' | 'REFUNDED' | 'PENDING_ADMIN'> {
+    let result: 'NOT_PAID' | 'REFUNDED' | 'PENDING_ADMIN' = 'NOT_PAID';
+    for (const payment of payments) {
+      if (payment?.status !== 'SUCCESSFUL') continue;
       try {
         if (!this.payments) throw new Error('Payments unavailable');
-        await this.payments.refund(order.payment.id, `customer:${userId}`, 'Cancelled by the customer');
-        refund = 'REFUNDED';
+        await this.payments.refund(payment.id, actor, reason);
+        if (result === 'NOT_PAID') result = 'REFUNDED';
       } catch (error) {
-        this.logger.warn(`Order ${id}: automatic refund failed, left for an admin (${(error as Error).message})`);
-        refund = 'PENDING_ADMIN';
-        // Admins are told, and the payment shows in GET /admin/payments?needsRefund=true.
+        this.logger.warn(`Order ${orderId}: automatic refund failed, left for an admin (${(error as Error).message})`);
+        result = 'PENDING_ADMIN';
         this.events.emit('order.refund.failed', {
-          orderId: id,
-          paymentId: order.payment.id,
-          amount: String(order.payment.amount),
+          orderId,
+          paymentId: payment.id,
+          amount: String(payment.amount),
           reason: (error as Error).message,
         });
       }
     }
-
-    // Items already paid for on a commitment order (paid early) go back too.
-    if (order.balancePayment?.status === 'SUCCESSFUL') {
-      try {
-        if (!this.payments) throw new Error('Payments unavailable');
-        await this.payments.refund(order.balancePayment.id, `customer:${userId}`, 'Cancelled by the customer');
-      } catch (error) {
-        refund = 'PENDING_ADMIN';
-        this.events.emit('order.refund.failed', {
-          orderId: id,
-          paymentId: order.balancePayment.id,
-          amount: String(order.balancePayment.amount),
-          reason: (error as Error).message,
-        });
-      }
-    }
-
-    return { id, status: OrderStatus.CANCELLED, refund };
+    return result;
   }
 
   /** The current time. A method so tests can pin it. */
@@ -899,7 +916,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async updateStatus(id: string, dto: UpdateOrderStatusDto) {
     const existingOrder = await this.prisma.order.findUnique({
       where: { id },
-      include: { items: true, balancePayment: { select: { status: true } } },
+      include: { items: true, payment: true, balancePayment: true },
     });
 
     if (!existingOrder) {
@@ -928,6 +945,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       ]);
       // Out for delivery: no restock, but it can still be cancelled.
       if (!flipped) await this.flipStatus(existingOrder.id, [OrderStatus.OUT_FOR_DELIVERY], OrderStatus.CANCELLED);
+      // Fastermall cancelled a commitment order (out of stock, say): not the
+      // customer's doing, so the delivery fee, and the items if paid, go back.
+      if (Number(existingOrder.amountDueOnDelivery) > 0) {
+        await this.refundPaid(id, [existingOrder.payment, existingOrder.balancePayment], 'admin:order-cancelled', 'Cancelled by Fastermall');
+      }
     } else if (!check.noop) {
       // Conditional on the status we checked, so two admins (or an admin and
       // the delivery flow) changing it at the same moment can't both win.

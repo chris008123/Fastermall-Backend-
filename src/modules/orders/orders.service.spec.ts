@@ -321,6 +321,30 @@ describe('OrdersService cancel and expiry restock', () => {
     items: [{ productId: 'p1', quantity: 3 }],
   };
 
+  it('Fastermall cancelling a commitment order refunds the delivery fee and paid items', async () => {
+    const { svc, prisma } = txSetup(1);
+    const payments = { refund: jest.fn().mockResolvedValue({}) };
+    (svc as any).payments = payments;
+    prisma.order.findUnique.mockResolvedValue({
+      ...order,
+      amountDueOnDelivery: '3340.00',
+      payment: { id: 'fee1', status: 'SUCCESSFUL', amount: '50.00' },
+      balancePayment: { id: 'bal1', status: 'SUCCESSFUL', amount: '3340.00' },
+    });
+    await svc.updateStatus('o1', { status: 'CANCELLED' } as any);
+    expect(payments.refund.mock.calls.map((c: any[]) => c[0])).toEqual(['fee1', 'bal1']);
+    expect(payments.refund).toHaveBeenCalledWith('fee1', 'admin:order-cancelled', 'Cancelled by Fastermall');
+  });
+
+  it('an ordinary order cancelled by an admin is left for a refund by hand, as before', async () => {
+    const { svc, prisma } = txSetup(1);
+    const payments = { refund: jest.fn() };
+    (svc as any).payments = payments;
+    prisma.order.findUnique.mockResolvedValue({ ...order, payment: { id: 'p', status: 'SUCCESSFUL', amount: '25' } });
+    await svc.updateStatus('o1', { status: 'CANCELLED' } as any);
+    expect(payments.refund).not.toHaveBeenCalled();
+  });
+
   it('puts stock back once when an order is cancelled', async () => {
     const { svc, prisma, tx } = txSetup(1);
     prisma.order.findUnique.mockResolvedValue(order);

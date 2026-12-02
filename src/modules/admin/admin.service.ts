@@ -25,7 +25,8 @@ const cashOutTotal = (sum: { amountPesewas: number | null; feePesewas: number | 
 const NEEDS_REFUND: Prisma.PaymentWhereInput = {
   status: 'SUCCESSFUL',
   OR: [
-    { order: { is: { status: 'CANCELLED' } } },
+    // A commitment fee the customer forfeited by cancelling is not owed back.
+    { order: { is: { status: 'CANCELLED', feeForfeited: false } } },
     // Items of a marketplace commitment order, paid on delivery.
     { balanceOrder: { is: { status: 'CANCELLED' } } },
   ],
