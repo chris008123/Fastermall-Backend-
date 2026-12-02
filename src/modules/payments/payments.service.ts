@@ -82,6 +82,17 @@ export class PaymentsService {
       throw new ConflictException('This order has already been paid');
     }
 
+    // An order that expired unpaid (or was cancelled) can't be paid any more.
+    const cancelled = dto.orderId
+      ? (await this.prisma.order.findUnique({ where: { id: dto.orderId }, select: { status: true } }))?.status === 'CANCELLED'
+      : (await this.prisma.laundryOrder.findUnique({ where: { id: dto.laundryOrderId }, select: { status: true } }))?.status === 'CANCELLED';
+    if (cancelled) {
+      throw new ConflictException({
+        message: 'This order was cancelled, so it can no longer be paid. Please place it again.',
+        code: 'ORDER_CANCELLED',
+      });
+    }
+
     const amount = Number(payment.amount);
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });

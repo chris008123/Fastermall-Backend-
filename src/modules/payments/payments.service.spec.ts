@@ -9,8 +9,8 @@ const makePrisma = () => ({
     updateMany: jest.fn(),
     upsert: jest.fn(),
   },
-  order: { findFirst: jest.fn() },
-  laundryOrder: { findFirst: jest.fn() },
+  order: { findFirst: jest.fn(), findUnique: jest.fn().mockResolvedValue({ status: 'PENDING' }) },
+  laundryOrder: { findFirst: jest.fn(), findUnique: jest.fn().mockResolvedValue({ status: 'PICKUP_REQUESTED' }) },
   user: { findUnique: jest.fn() },
 });
 
@@ -34,6 +34,23 @@ function setup() {
 const pending = { id: 'p1', orderId: 'o1', laundryOrderId: null, amount: '30.00', method: 'MOBILE_MONEY', status: 'PENDING', reference: 'FM-1' };
 
 describe('PaymentsService.initialize', () => {
+  it('refuses to start a payment for an order that expired unpaid', async () => {
+    const { svc, prisma, provider } = setup();
+    prisma.payment.findFirst.mockResolvedValue(pending);
+    prisma.order.findUnique.mockResolvedValue({ status: 'CANCELLED' });
+    const err = await svc.initialize('u1', { orderId: 'o1', method: 'MOBILE_MONEY' } as any).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: 'ORDER_CANCELLED' });
+    expect(provider.initialize).not.toHaveBeenCalled();
+  });
+
+  it('refuses a cancelled laundry order too', async () => {
+    const { svc, prisma } = setup();
+    prisma.payment.findFirst.mockResolvedValue({ ...pending, orderId: null, laundryOrderId: 'l1' });
+    prisma.laundryOrder.findUnique.mockResolvedValue({ status: 'CANCELLED' });
+    await expect(svc.initialize('u1', { laundryOrderId: 'l1', method: 'CARD' } as any)).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('needs exactly one of orderId / laundryOrderId', async () => {
     const { svc } = setup();
     await expect(svc.initialize('u1', { method: 'CARD' } as any)).rejects.toBeInstanceOf(BadRequestException);
