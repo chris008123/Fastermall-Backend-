@@ -410,6 +410,29 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     else if (event.userId) await this.notifyCustomer(event.userId, input);
   }
 
+  // A partner (or admin) gave up on a delivery. The order is left as it is,
+  // so every admin is told to cancel, refund or send it out again.
+  @OnEvent('delivery.failed')
+  async onDeliveryFailed(event: { deliveryId: string; orderId?: string; laundryOrderId?: string; reason?: string }) {
+    const ref = shortRef(event.orderId ?? event.laundryOrderId ?? event.deliveryId);
+    const why = event.reason ? ` Reason: ${event.reason}` : ' No reason was given.';
+    await this.safely(() =>
+      this.broadcast(
+        'ADMIN',
+        'Delivery failed',
+        `The delivery for ${event.laundryOrderId ? 'laundry order' : 'order'} ${ref} was marked failed.${why} Cancel, refund or send it out again.`,
+        {
+          type: 'DELIVERY_FAILED',
+          data: {
+            deliveryId: event.deliveryId,
+            ...(event.orderId ? { orderId: event.orderId } : {}),
+            ...(event.laundryOrderId ? { laundryOrderId: event.laundryOrderId } : {}),
+          },
+        },
+      ),
+    );
+  }
+
   // A customer cancelled a paid order and the automatic refund was refused.
   // Every admin is told so someone refunds it by hand.
   @OnEvent('order.refund.failed')
