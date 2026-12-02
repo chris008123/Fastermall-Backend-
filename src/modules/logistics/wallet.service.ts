@@ -94,6 +94,11 @@ export class WalletService {
     };
   }
 
+  /** What the partner is still owed, in pesewas (used before deleting an account). */
+  async balancePesewas(partnerId: string) {
+    return (await this.figures(partnerId)).balancePesewas;
+  }
+
   async getWallet(userId: string) {
     const profile = await this.profileFor(userId);
     const f = await this.figures(profile.id);
