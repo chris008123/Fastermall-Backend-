@@ -14,6 +14,12 @@ export class InitializePaymentDto {
   @IsString()
   laundryOrderId?: string;
 
+  // ORDER (default): what is due at checkout. BALANCE: a marketplace
+  // commitment order's items, paid on delivery (Mobile Money only for now).
+  @IsOptional()
+  @IsIn(['ORDER', 'BALANCE'])
+  purpose?: 'ORDER' | 'BALANCE';
+
   // CASH is refused: every payment goes through the online provider.
   @IsIn(ACCEPTED_PAYMENT_METHODS, {
     message: (args) =>

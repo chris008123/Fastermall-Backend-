@@ -23,11 +23,26 @@ type PaymentRow = {
   id: string;
   orderId: string | null;
   laundryOrderId: string | null;
+  balanceOrderId?: string | null;
   amount: any;
   method: string;
   status: string;
   reference: string | null;
 };
+
+/**
+ * What is paid at checkout: the order total, less what a marketplace
+ * commitment order leaves to be paid on delivery. Pesewa maths.
+ */
+export function upfrontAmount(order: { totalAmount: any; amountDueOnDelivery?: any }) {
+  return (Math.round(Number(order.totalAmount) * 100) - Math.round(Number(order.amountDueOnDelivery ?? 0) * 100)) / 100;
+}
+
+// Methods accepted for the balance paid on delivery. Cash may be added later.
+export const BALANCE_PAYMENT_METHODS = ['MOBILE_MONEY'] as const;
+
+// Order statuses in which the items can no longer be paid for.
+const BALANCE_CLOSED = ['CANCELLED', 'REFUNDED', 'DELIVERED'];
 
 @Injectable()
 export class PaymentsService {
@@ -43,11 +58,13 @@ export class PaymentsService {
   // A PENDING payment record is created the moment an order or laundry order
   // exists, before the customer has paid. The amount always comes from the
   // order total stored on the server, never from the client.
+  // A marketplace commitment order's checkout payment is only its delivery
+  // fee; the items are a separate (balance) payment on delivery.
   @OnEvent('order.created')
-  async handleOrderCreated(order: { id: string; totalAmount: any }) {
+  async handleOrderCreated(order: { id: string; totalAmount: any; amountDueOnDelivery?: any }) {
     await this.prisma.payment.upsert({
       where: { orderId: order.id },
-      create: { orderId: order.id, amount: order.totalAmount, method: 'MOBILE_MONEY', status: 'PENDING' },
+      create: { orderId: order.id, amount: upfrontAmount(order), method: 'MOBILE_MONEY', status: 'PENDING' },
       update: {},
     });
   }
@@ -76,7 +93,8 @@ export class PaymentsService {
       throw new BadRequestException('Provide exactly one of orderId or laundryOrderId');
     }
 
-    const payment = await this.findOwnedPayment(userId, dto);
+    const payment =
+      dto.purpose === 'BALANCE' ? await this.balancePaymentFor(userId, dto) : await this.findOwnedPayment(userId, dto);
 
     if (payment.status === 'SUCCESSFUL') {
       throw new ConflictException('This order has already been paid');
@@ -109,7 +127,12 @@ export class PaymentsService {
       email: user.email,
       callbackUrl: this.config.get<string>('payments.callbackUrl'),
       channels,
-      metadata: { paymentId: payment.id, orderId: dto.orderId, laundryOrderId: dto.laundryOrderId },
+      metadata: {
+        paymentId: payment.id,
+        orderId: dto.orderId,
+        laundryOrderId: dto.laundryOrderId,
+        purpose: dto.purpose ?? 'ORDER',
+      },
     });
 
     await this.prisma.payment.update({
@@ -131,7 +154,11 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findFirst({
       where: {
         reference,
-        OR: [{ order: { customerId: userId } }, { laundryOrder: { customerId: userId } }],
+        OR: [
+          { order: { customerId: userId } },
+          { laundryOrder: { customerId: userId } },
+          { balanceOrder: { customerId: userId } },
+        ],
       },
     });
     if (!payment) throw new NotFoundException('Payment not found');
@@ -172,7 +199,7 @@ export class PaymentsService {
   findMyPayments(customerId: string) {
     return this.prisma.payment.findMany({
       where: {
-        OR: [{ order: { customerId } }, { laundryOrder: { customerId } }],
+        OR: [{ order: { customerId } }, { laundryOrder: { customerId } }, { balanceOrder: { customerId } }],
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -257,6 +284,49 @@ export class PaymentsService {
 
   // ── internals ──────────────────────────────────────────────────────
 
+  /**
+   * The payment for a marketplace commitment order's items, paid on
+   * delivery. Allowed once the delivery fee (commitment) is paid and until
+   * the order is delivered or cancelled. Mobile Money only for now.
+   */
+  private async balancePaymentFor(userId: string, dto: InitializePaymentDto): Promise<PaymentRow> {
+    if (!dto.orderId) throw new BadRequestException('A balance payment needs an orderId');
+    if (!(BALANCE_PAYMENT_METHODS as readonly string[]).includes(dto.method)) {
+      throw new BadRequestException({
+        message: 'Items paid on delivery can only be paid by Mobile Money for now.',
+        code: 'BALANCE_METHOD_NOT_ACCEPTED',
+      });
+    }
+    const order = await this.prisma.order.findFirst({
+      where: { id: dto.orderId, customerId: userId },
+      include: { payment: true, balancePayment: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    const due = Number(order.amountDueOnDelivery);
+    if (!(due > 0)) {
+      throw new BadRequestException({ message: 'Nothing is due on delivery for this order.', code: 'NO_BALANCE_DUE' });
+    }
+    if (order.payment?.status !== 'SUCCESSFUL') {
+      throw new ConflictException({
+        message: 'Pay the delivery fee first to confirm the order.',
+        code: 'COMMITMENT_NOT_PAID',
+      });
+    }
+    if (BALANCE_CLOSED.includes(order.status)) {
+      throw new ConflictException({
+        message: `This order is ${order.status.toLowerCase()}, so it can't be paid for.`,
+        code: 'ORDER_CLOSED',
+      });
+    }
+    if (order.balancePayment) return order.balancePayment;
+    return this.prisma.payment.upsert({
+      where: { balanceOrderId: order.id },
+      create: { balanceOrderId: order.id, amount: due, method: 'MOBILE_MONEY', status: 'PENDING' },
+      update: {},
+    });
+  }
+
   private async findOwnedPayment(userId: string, dto: InitializePaymentDto): Promise<PaymentRow> {
     const existing = await this.prisma.payment.findFirst({
       where: dto.orderId
@@ -272,7 +342,7 @@ export class PaymentsService {
       if (!order) throw new NotFoundException('Order not found');
       return this.prisma.payment.upsert({
         where: { orderId: order.id },
-        create: { orderId: order.id, amount: order.totalAmount, method: 'MOBILE_MONEY', status: 'PENDING' },
+        create: { orderId: order.id, amount: upfrontAmount(order), method: 'MOBILE_MONEY', status: 'PENDING' },
         update: {},
       });
     }
