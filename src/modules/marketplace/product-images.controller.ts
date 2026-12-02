@@ -17,6 +17,7 @@ import { ProductImagesService, UploadedImage } from './product-images.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../shared/guards/roles.guard';
 import { Roles } from '../../shared/decorators/roles.decorator';
+import { parseCrop } from '../../shared/images/image-processing';
 
 // Multer stops oversized uploads while they stream in (413), before the
 // service checks them again. Read once at start-up, like the service.
@@ -44,7 +45,9 @@ export class ProductImagesController {
 
   /**
    * multipart/form-data with one or more files in the "images" field
-   * (JPEG, PNG or WebP). They are added after the existing photos.
+   * (JPEG, PNG or WebP). They are added after the existing photos. With a
+   * single file, optional cropX, cropY, cropWidth and cropHeight fields
+   * (whole pixels of the picture as seen) crop it first.
    */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(StaffRole.ADMIN)
@@ -52,8 +55,8 @@ export class ProductImagesController {
   @UseInterceptors(
     FilesInterceptor('images', MAX_FILES, { limits: { fileSize: MAX_BYTES, files: MAX_FILES } }),
   )
-  upload(@Param('id') id: string, @UploadedFiles() files: UploadedImage[]) {
-    return this.images.add(id, files ?? []);
+  upload(@Param('id') id: string, @UploadedFiles() files: UploadedImage[], @Body() fields: Record<string, string>) {
+    return this.images.add(id, files ?? [], parseCrop(fields));
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

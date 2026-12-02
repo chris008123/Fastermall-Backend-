@@ -101,6 +101,20 @@ const stored = (id: string, sortOrder: number) => ({
 });
 
 describe('ProductImagesService.add', () => {
+  it('crops a single photo when asked', async () => {
+    const { svc } = setup();
+    const out = await svc.add('p1', [file(JPEG)], { x: 16, y: 0, width: 48, height: 48 });
+    expect(out.images[0]).toMatchObject({ width: 48, height: 48 });
+  });
+
+  it('refuses a crop with several photos', async () => {
+    const { svc, storage } = setup();
+    await expect(svc.add('p1', [file(JPEG), file(PNG, 'b.png')], { x: 0, y: 0, width: 20, height: 20 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(storage.uploadPublic).not.toHaveBeenCalled();
+  });
+
   it('stores every photo as WebP with a thumbnail, and makes the first the main image', async () => {
     const { svc, storage, prisma } = setup();
     const out = await svc.add('p1', [file(JPEG), file(PNG, 'b.png'), file(WEBP, 'renamed.jpg', 'image/jpeg')]);

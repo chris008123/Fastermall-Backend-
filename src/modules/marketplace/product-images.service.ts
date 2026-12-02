@@ -10,7 +10,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../shared/storage/storage.service';
-import { toWebpWithThumbnail } from '../../shared/images/image-processing';
+import { CropBox, toWebpWithThumbnail } from '../../shared/images/image-processing';
 
 /** The parts of a multer file we use (memory storage). */
 export interface UploadedImage {
@@ -108,10 +108,13 @@ export class ProductImagesService {
    * type, size, the per-product limit); if any is refused, nothing is
    * uploaded. Returns the product's photos in order.
    */
-  async add(productId: string, files: UploadedImage[]) {
+  async add(productId: string, files: UploadedImage[], crop?: CropBox) {
     await this.assertProduct(productId);
     if (!files?.length) {
       throw new BadRequestException({ message: 'Attach at least one image in the "images" field', code: 'NO_IMAGE' });
+    }
+    if (crop && files.length !== 1) {
+      throw new BadRequestException({ message: 'A crop can only be sent with a single image', code: 'INVALID_CROP' });
     }
 
     const checked = files.map((file, i) => {
@@ -143,7 +146,7 @@ export class ProductImagesService {
     // Convert every photo before uploading any, so a broken file stops the
     // whole batch before anything reaches storage.
     const converted = [];
-    for (const { file } of checked) converted.push(await toWebpWithThumbnail(file.buffer));
+    for (const { file } of checked) converted.push(await toWebpWithThumbnail(file.buffer, crop));
 
     // Upload; only record the ones that made it, and clean up on failure.
     const uploaded: {
