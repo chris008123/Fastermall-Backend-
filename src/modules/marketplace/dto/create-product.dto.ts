@@ -1,4 +1,5 @@
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
+import { MassClass } from '@prisma/client';
+import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
 
 export class CreateProductDto {
   @IsString()
@@ -33,4 +34,10 @@ export class CreateProductDto {
   @Min(1)
   @Max(365)
   preOrderLeadDays?: number;
+
+  // Weight class for the marketplace delivery (commitment) fee:
+  // NORMAL, MEDIUM or HEAVY (fridges and other heavy items). Default NORMAL.
+  @IsOptional()
+  @IsEnum(MassClass)
+  massClass?: MassClass;
 }
