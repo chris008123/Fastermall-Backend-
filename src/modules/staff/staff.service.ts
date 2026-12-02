@@ -46,6 +46,7 @@ const SAFE_STAFF_SELECT = {
   isVerified: true,
   isActive: true,
   deactivatedAt: true,
+  deletedAt: true,
   createdAt: true,
 } as const;
 
@@ -397,9 +398,12 @@ export class StaffService {
     }
     const target = await this.prisma.staffUser.findUnique({
       where: { id },
-      select: { id: true, role: true, isActive: true },
+      select: { id: true, role: true, isActive: true, deletedAt: true },
     });
     if (!target) throw new NotFoundException('Staff account not found');
+    if (isActive && target.deletedAt) {
+      throw new BadRequestException('This account was deleted by its owner and cannot be reactivated');
+    }
 
     if (!isActive && target.role === 'ADMIN' && target.isActive) {
       const activeAdmins = await this.prisma.staffUser.count({ where: { role: 'ADMIN', isActive: true } });

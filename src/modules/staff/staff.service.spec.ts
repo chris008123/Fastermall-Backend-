@@ -138,6 +138,11 @@ describe('StaffService — sessions', () => {
       expect(prisma.staffSession.updateMany).not.toHaveBeenCalled();
     });
 
+    it('an account its owner deleted cannot be reactivated', async () => {
+      prisma.staffUser.findUnique.mockResolvedValue({ id: 'u1', role: 'DELIVERY_PARTNER', isActive: false, deletedAt: new Date() });
+      await expect(svc.setActive('u1', true, 'admin1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('stops an admin disabling themselves, and 404s on unknown accounts', async () => {
       await expect(svc.setActive('admin1', false, 'admin1')).rejects.toBeInstanceOf(BadRequestException);
       prisma.staffUser.findUnique.mockResolvedValue(null);
