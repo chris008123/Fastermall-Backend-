@@ -426,3 +426,58 @@ describe('OrdersService marketplace: the customer picks the delivery window', ()
     expect(created).toHaveLength(0);
   });
 });
+
+describe('OrdersService marketplace commitment', () => {
+  function commitSetup(enabled: boolean, products: any[], discount = 0) {
+    const s = setup([], '0', 5);
+    (s.svc as any).marketplace = {
+      getProductsByIds: jest.fn().mockResolvedValue(products),
+      reserveStock: jest.fn(),
+      releaseStock: jest.fn(),
+    };
+    (s.svc as any).settings = {
+      assertOrderingOpen: jest.fn(),
+      getAll: jest.fn().mockResolvedValue({
+        marketplaceDeliveryFee: 5,
+        marketplaceCommitmentEnabled: enabled,
+        commitmentFeeNormal: 15,
+        commitmentFeeMedium: 30,
+        commitmentFeeHeavy: 50,
+        commitmentDiscountPercent: discount,
+      }),
+    };
+    return s;
+  }
+  const p = (id: string, price: number, massClass: string) => ({ id, price, stock: 9, name: id, massClass });
+  const order = (items: any[]) => ({ type: 'MARKETPLACE', items }) as any;
+
+  it('charges the heaviest item\'s fee once and leaves the items to pay on delivery', async () => {
+    const { svc, created } = commitSetup(true, [p('cup', 20, 'NORMAL'), p('fridge', 3000, 'HEAVY'), p('fan', 300, 'MEDIUM')]);
+    await svc.createOrder('u1', order([
+      { productId: 'cup', quantity: 2 },
+      { productId: 'fridge', quantity: 1 },
+      { productId: 'fan', quantity: 1 },
+    ]));
+    expect(created[0]).toMatchObject({ deliveryFee: 50, amountDueOnDelivery: 3340, totalAmount: 3390 });
+  });
+
+  it('applies the seasonal discount', async () => {
+    const { svc, created } = commitSetup(true, [p('cup', 20, 'NORMAL')], 20);
+    await svc.createOrder('u1', order([{ productId: 'cup', quantity: 1 }]));
+    expect(created[0]).toMatchObject({ deliveryFee: 12, amountDueOnDelivery: 20, totalAmount: 32 });
+  });
+
+  it('when switched off, keeps the flat fee and full payment up front', async () => {
+    const { svc, created } = commitSetup(false, [p('fridge', 3000, 'HEAVY')]);
+    await svc.createOrder('u1', order([{ productId: 'fridge', quantity: 1 }]));
+    expect(created[0]).toMatchObject({ deliveryFee: 5, amountDueOnDelivery: 0, totalAmount: 3005 });
+  });
+
+  it('never applies to food', async () => {
+    const s = commitSetup(true, []);
+    (s.svc as any).food = { getMenuItemsByIds: jest.fn().mockResolvedValue([item('m1', 'v1', 10)]) };
+    s.prisma.foodVendor.findUnique.mockResolvedValue({ id: 'v1', deliveryFee: '7.50' });
+    await s.svc.createOrder('u1', dto());
+    expect(s.created[0]).toMatchObject({ deliveryFee: 7.5, amountDueOnDelivery: 0, totalAmount: 27.5 });
+  });
+});

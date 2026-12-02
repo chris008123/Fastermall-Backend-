@@ -12,7 +12,8 @@ import { SettingsService } from '../settings/settings.service';
 import { PaymentsService } from '../payments/payments.service';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { DeliveryStatus, OrderStatus, OrderType, Prisma } from '@prisma/client';
+import { DeliveryStatus, MassClass, OrderStatus, OrderType, Prisma } from '@prisma/client';
+import { commitmentFee } from './commitment';
 import { PrismaService } from '../../database/prisma.service';
 import { MarketplaceService } from '../marketplace/marketplace.service';
 import { FoodService } from '../food/food.service';
@@ -255,10 +256,14 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       selectedOptions?: Prisma.InputJsonValue;
     }[];
 
+    // Weight classes of the products, for the commitment fee.
+    let massClasses: MassClass[] = [];
+
     if (dto.type === OrderType.MARKETPLACE) {
       const ids = items.map((item) => item.productId as string);
 
       const products = await this.marketplace.getProductsByIds(ids);
+      massClasses = products.map((p) => p.massClass);
 
       lineItems = items.map((item) => {
         const product = products.find(
@@ -338,19 +343,29 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       0,
     );
 
-    // Food: the vendor's own fee. Marketplace: one flat fee from the admin
-    // settings (the app shows the same amount at checkout). Always decided
-    // here, never by the client.
+    // Marketplace commitment (admin switch): the customer pays only the
+    // delivery fee now (the heaviest item's weight class, once, less the
+    // seasonal discount) and the items by Mobile Money on delivery.
+    const settings = this.settings ? await this.settings.getAll() : null;
+    const commitment = dto.type === OrderType.MARKETPLACE && !!settings?.marketplaceCommitmentEnabled;
+
+    // Food: the vendor's own fee. Marketplace: the commitment fee, or else
+    // one flat fee from the admin settings (the app shows the same amount at
+    // checkout). Always decided here, never by the client.
     const deliveryFee =
       dto.type === OrderType.FOOD
         ? serverDeliveryFee
-        : dto.type === OrderType.MARKETPLACE
-          ? this.settings
-            ? await this.settings.get('marketplaceDeliveryFee')
-            : Number(this.config.get<number>('orders.marketplaceDeliveryFee') ?? 0)
-          : 0;
+        : commitment && settings
+          ? commitmentFee(massClasses, settings).fee
+          : dto.type === OrderType.MARKETPLACE
+            ? settings
+              ? settings.marketplaceDeliveryFee
+              : Number(this.config.get<number>('orders.marketplaceDeliveryFee') ?? 0)
+            : 0;
 
-    const totalAmount = subtotal + deliveryFee;
+    // Pesewa sums, so 0.1 + 0.2 style drift never reaches a payment amount.
+    const totalAmount = Math.round(subtotal * 100 + deliveryFee * 100) / 100;
+    const amountDueOnDelivery = commitment ? Math.round(subtotal * 100) / 100 : 0;
 
     // Marketplace orders are delivered in a window the customer picked from
     // GET /orders/delivery-windows, or the earliest one when they didn't
@@ -388,6 +403,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           type: dto.type,
           totalAmount,
           deliveryFee,
+          amountDueOnDelivery,
           vendorName: dto.vendorName,
           addressLabel,
           paymentMethod,
