@@ -832,6 +832,14 @@ export class LogisticsService {
       });
     }
 
+    if (dto.reason && dto.status !== DeliveryStatus.FAILED) {
+      throw new BadRequestException({
+        message: 'A reason is only given when a delivery fails',
+        code: 'REASON_ONLY_FOR_FAILED',
+      });
+    }
+    const failureReason = dto.status === DeliveryStatus.FAILED ? dto.reason || null : undefined;
+
     const orderStatusMap: Partial<
       Record<DeliveryStatus, OrderStatus>
     > = {
@@ -864,6 +872,7 @@ export class LogisticsService {
             },
             data: {
               status: dto.status,
+              ...(failureReason !== undefined ? { failureReason } : {}),
             },
           });
 
@@ -911,6 +920,17 @@ export class LogisticsService {
       result,
       result.order?.customer?.id ?? result.laundryOrder?.customerId,
     );
+
+    // The order is left for an admin to cancel, refund or send out again,
+    // so admins are told straight away.
+    if (dto.status === DeliveryStatus.FAILED) {
+      this.events.emit('delivery.failed', {
+        deliveryId,
+        orderId: delivery.orderId ?? undefined,
+        laundryOrderId: delivery.laundryOrderId ?? undefined,
+        reason: failureReason ?? undefined,
+      });
+    }
 
     return this.withStageHistory(result);
   }

@@ -246,12 +246,31 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
         await svc.updateStatus('d1', dto('FAILED'), 's1');
         expect(tx.delivery.updateMany).toHaveBeenCalledWith({
           where: { id: 'd1', status: from },
-          data: { status: 'FAILED' },
+          data: { status: 'FAILED', failureReason: null },
         });
         expect(tx.deliveryStatusEvent.create).toHaveBeenCalledWith({ data: { deliveryId: 'd1', status: 'FAILED' } });
         expect(tx.order.update).not.toHaveBeenCalled();
       },
     );
+
+    it('R1b: stores the reason the partner gives and alerts the admins', async () => {
+      const emit = jest.spyOn((svc as any).events, 'emit');
+      prisma.delivery.findUnique.mockResolvedValue(delivery('PICKED_UP'));
+      await svc.updateStatus('d1', { status: 'FAILED', reason: 'Customer not answering' } as any, 's1');
+      expect(tx.delivery.updateMany).toHaveBeenCalledWith({
+        where: { id: 'd1', status: 'PICKED_UP' },
+        data: { status: 'FAILED', failureReason: 'Customer not answering' },
+      });
+      expect(emit).toHaveBeenCalledWith('delivery.failed', expect.objectContaining({ deliveryId: 'd1', orderId: 'o1', reason: 'Customer not answering' }));
+    });
+
+    it('R1b: a reason is refused on any other stage', async () => {
+      prisma.delivery.findUnique.mockResolvedValue(delivery('EN_ROUTE_TO_PICKUP'));
+      await expect(
+        svc.updateStatus('d1', { status: 'PICKED_UP', reason: 'x' } as any, 's1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
 
     it('R1: a repeated FAILED tap on a FAILED job is a no-op', async () => {
       prisma.delivery.findUnique.mockResolvedValue(delivery('FAILED'));
@@ -368,7 +387,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
       ])('lets the admin who accepted it move %s -> %s', async (from, to) => {
         prisma.delivery.findUnique.mockResolvedValue(market({ status: from, claimedByStaffId: 'admin1' }));
         await svc.updateStatus('m1', dto(to), 'admin1', 'ADMIN');
-        expect(tx.delivery.updateMany).toHaveBeenCalledWith({ where: { id: 'm1', status: from }, data: { status: to } });
+        expect(tx.delivery.updateMany).toHaveBeenCalledWith({ where: { id: 'm1', status: from }, data: to === 'FAILED' ? { status: to, failureReason: null } : { status: to } });
         expect(tx.deliveryStatusEvent.create).toHaveBeenCalledWith({ data: { deliveryId: 'm1', status: to } });
       });
 
