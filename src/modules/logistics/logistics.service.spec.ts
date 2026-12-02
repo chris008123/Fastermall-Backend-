@@ -378,6 +378,26 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
     });
 
     describe('updateStatus', () => {
+      it('commitment order: refuses DELIVERED until the customer has paid for the items', async () => {
+        const unpaid = market({
+          claimedByStaffId: 'admin1',
+          status: 'EN_ROUTE_TO_CUSTOMER',
+          order: { type: 'MARKETPLACE', amountDueOnDelivery: '3340.00', balancePayment: { status: 'PENDING' } },
+        });
+        prisma.delivery.findUnique.mockResolvedValue(unpaid);
+        const err = await svc.updateStatus('m1', dto('DELIVERED'), 'admin1', 'ADMIN').catch((e) => e);
+        expect(err).toBeInstanceOf(ConflictException);
+        expect(err.getResponse()).toMatchObject({ code: 'BALANCE_NOT_PAID' });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+
+        prisma.delivery.findUnique.mockResolvedValue({
+          ...unpaid,
+          order: { ...unpaid.order, balancePayment: { status: 'SUCCESSFUL' } },
+        });
+        await svc.updateStatus('m1', dto('DELIVERED'), 'admin1', 'ADMIN');
+        expect(prisma.$transaction).toHaveBeenCalled();
+      });
+
       it.each([
         ['ASSIGNED', 'EN_ROUTE_TO_PICKUP'],
         ['EN_ROUTE_TO_PICKUP', 'PICKED_UP'],

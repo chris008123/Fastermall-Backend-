@@ -28,6 +28,7 @@ import { afterCursor, toPage } from '../../shared/pagination/cursor';
 import { withCustomerPhoneRule } from '../../shared/utils/customer-phone';
 import { stripDeliverySecrets } from '../../shared/utils/delivery-secrets';
 import { DISPATCH_READY, isDispatchReady, NOT_PAID_YET } from '../../shared/utils/dispatch-ready';
+import { assertBalancePaid } from '../orders/balance-gate';
 
 // Short-distance deliveries go to walking partners, longer ones need a motorcycle.
 // Distance isn't tracked yet at the order level because GPS/maps are not part of
@@ -793,7 +794,13 @@ export class LogisticsService {
           id: deliveryId,
         },
         include: {
-          order: { select: { type: true } },
+          order: {
+            select: {
+              type: true,
+              amountDueOnDelivery: true,
+              balancePayment: { select: { status: true } },
+            },
+          },
         },
       });
 
@@ -830,6 +837,11 @@ export class LogisticsService {
         code: 'INVALID_STAGE_TRANSITION',
         allowed,
       });
+    }
+
+    // Commitment orders: the items must be paid before handing over.
+    if (dto.status === DeliveryStatus.DELIVERED && delivery.order) {
+      assertBalancePaid(delivery.order);
     }
 
     if (dto.reason && dto.status !== DeliveryStatus.FAILED) {

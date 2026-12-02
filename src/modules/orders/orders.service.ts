@@ -14,6 +14,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DeliveryStatus, MassClass, OrderStatus, OrderType, Prisma } from '@prisma/client';
 import { commitmentFee } from './commitment';
+import { assertBalancePaid } from './balance-gate';
 import { PrismaService } from '../../database/prisma.service';
 import { MarketplaceService } from '../marketplace/marketplace.service';
 import { FoodService } from '../food/food.service';
@@ -103,7 +104,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async cancelByCustomer(id: string, userId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id, customerId: userId },
-      include: { items: true, payment: true },
+      include: { items: true, payment: true, balancePayment: true },
     });
     if (!order) throw new NotFoundException('Order not found');
 
@@ -143,6 +144,22 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           orderId: id,
           paymentId: order.payment.id,
           amount: String(order.payment.amount),
+          reason: (error as Error).message,
+        });
+      }
+    }
+
+    // Items already paid for on a commitment order (paid early) go back too.
+    if (order.balancePayment?.status === 'SUCCESSFUL') {
+      try {
+        if (!this.payments) throw new Error('Payments unavailable');
+        await this.payments.refund(order.balancePayment.id, `customer:${userId}`, 'Cancelled by the customer');
+      } catch (error) {
+        refund = 'PENDING_ADMIN';
+        this.events.emit('order.refund.failed', {
+          orderId: id,
+          paymentId: order.balancePayment.id,
+          amount: String(order.balancePayment.amount),
           reason: (error as Error).message,
         });
       }
@@ -539,6 +556,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           },
         },
         payment: true,
+        balancePayment: true,
         delivery: true,
       },
       orderBy: { createdAt: 'desc' },
@@ -569,6 +587,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           },
         },
         payment: true,
+        balancePayment: true,
         delivery: true,
       },
     });
@@ -774,11 +793,16 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async updateStatus(id: string, dto: UpdateOrderStatusDto) {
     const existingOrder = await this.prisma.order.findUnique({
       where: { id },
-      include: { items: true },
+      include: { items: true, balancePayment: { select: { status: true } } },
     });
 
     if (!existingOrder) {
       throw new NotFoundException('Order not found');
+    }
+
+    // Commitment orders: not delivered until the items are paid for.
+    if (dto.status === OrderStatus.DELIVERED && existingOrder.status !== OrderStatus.DELIVERED) {
+      assertBalancePaid(existingOrder);
     }
 
     // Only forward moves and cancelling an open order (see order-status-rules.ts).
