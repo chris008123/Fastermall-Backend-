@@ -11,14 +11,14 @@ import { PresenceService } from './presence.service';
 import { PreferencesController } from './preferences.controller';
 import { PreferencesService } from './preferences.service';
 import { StaffModule } from '../staff/staff.module';
-import { PartnerAccountController } from './partner-account.controller';
+import { AdminPartnerAccountController, PartnerAccountController } from './partner-account.controller';
 import { PartnerAccountService } from './partner-account.service';
 import { VirusScanner } from '../../shared/security/virus-scanner';
 import { DemandService } from './demand.service';
 
 @Module({
   imports: [StaffModule],
-  controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController, PartnerAccountController],
+  controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController, PartnerAccountController, AdminPartnerAccountController],
   providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService, PartnerAccountService, VirusScanner, DemandService],
   exports: [LogisticsService],
 })

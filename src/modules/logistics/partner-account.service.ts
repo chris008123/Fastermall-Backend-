@@ -1,5 +1,17 @@
-import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { DeliveryStatus, PayoutStatus, Prisma, StaffRole } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -7,6 +19,10 @@ import { StorageService } from '../../shared/storage/storage.service';
 import { StaffService } from '../staff/staff.service';
 import { WalletService } from './wallet.service';
 import { maskNumber } from '../../shared/mask';
+
+const DELETION_DELAY_MS = 48 * 60 * 60 * 1000;
+const CONFIRM_TOKEN_MS = 5 * 60 * 1000;
+const SWEEP_MS = 15 * 60 * 1000;
 
 const UNFINISHED: DeliveryStatus[] = [
   DeliveryStatus.ASSIGNED,
@@ -24,18 +40,21 @@ const UNFINISHED: DeliveryStatus[] = [
  * everything that identifies the person: name, email, phone, password,
  * payout number, plate, uploaded documents (files too), devices,
  * notifications, preferences and their partner application. The account is
- * switched off for good. It is refused while they are carrying a delivery,
- * have a cash-out waiting, or are still owed money.
+ * switched off for good. See the deletion section below for the 48-hour
+ * wait, giving up money still owed, and the admin's immediate deletion.
  */
 @Injectable()
-export class PartnerAccountService {
+export class PartnerAccountService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PartnerAccountService.name);
+  private timer?: NodeJS.Timeout;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly staff: StaffService,
     private readonly wallet: WalletService,
     private readonly storage: StorageService,
+    @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   private async partner(userId: string) {
@@ -137,45 +156,221 @@ export class PartnerAccountService {
     };
   }
 
-  /** POST /staff/me/deletion-request: deletes the account straight away. */
-  async deleteAccount(userId: string, password: string) {
+  // ───────── Deletion (decided 3 Dec 2026) ─────────
+  //
+  // A partner asks; the account is deleted 48 hours later unless they cancel.
+  // If they are still owed money they must agree to lose it first. Only an
+  // admin can delete at once, through a preview, a short-lived confirmation
+  // token, the partner's exact name, a reason and the admin's own password.
+
+  /** The partner's pending request, or null. */
+  async deletionStatus(userId: string) {
+    const { user, profile } = await this.partner(userId);
+    const owed = await this.wallet.balancePesewas(profile.id);
+    return {
+      requested: !!user.deletionScheduledFor,
+      requestedAt: user.deletionRequestedAt?.toISOString() ?? null,
+      scheduledFor: user.deletionScheduledFor?.toISOString() ?? null,
+      forfeitsBalance: user.deletionForfeitsBalance,
+      balancePesewas: Math.max(0, owed),
+    };
+  }
+
+  /**
+   * POST /staff/me/deletion-request { password, acceptLoseBalance? }.
+   * Schedules the deletion 48 hours from now. Refused while carrying a
+   * delivery or with a cash-out waiting; while still owed money, refused
+   * (409 BALANCE_REMAINING with the amount) until they agree to lose it.
+   */
+  async requestDeletion(userId: string, password: string, acceptLoseBalance = false) {
     const { user, profile } = await this.partner(userId);
     await this.staff.assertCurrentPassword(userId, password);
+    if (user.deletionScheduledFor) return this.deletionStatus(userId);
 
-    const [carrying, pendingCashOuts, owed] = await Promise.all([
-      this.prisma.delivery.count({ where: { partnerId: profile.id, status: { in: UNFINISHED } } }),
-      this.prisma.payoutRequest.count({ where: { partnerId: profile.id, status: PayoutStatus.PENDING } }),
-      this.wallet.balancePesewas(profile.id),
-    ]);
-    if (carrying > 0) {
+    const owed = await this.assertDeletable(profile.id);
+    if (owed > 0 && !acceptLoseBalance) {
       throw new ConflictException({
-        message: 'Finish or hand back your current deliveries before deleting your account.',
-        code: 'DELIVERIES_IN_PROGRESS',
-      });
-    }
-    if (pendingCashOuts > 0) {
-      throw new ConflictException({
-        message: 'You have a cash-out waiting to be paid. Delete your account once it has been paid.',
-        code: 'CASH_OUT_PENDING',
-      });
-    }
-    if (owed > 0) {
-      throw new ConflictException({
-        message: `You are still owed GH₵ ${(owed / 100).toFixed(2)}. Cash it out first so you don't lose it.`,
+        message: `You are still owed GH₵ ${(owed / 100).toFixed(2)}. If you delete your account you lose this money. Cash it out first, or confirm you agree to lose it.`,
         code: 'BALANCE_REMAINING',
         balancePesewas: owed,
       });
     }
 
+    const now = this.now();
+    const scheduledFor = new Date(now.getTime() + DELETION_DELAY_MS);
+    await this.prisma.staffUser.update({
+      where: { id: userId },
+      data: { deletionRequestedAt: now, deletionScheduledFor: scheduledFor, deletionForfeitsBalance: owed > 0 },
+    });
+    this.events?.emit('partner.deletion.requested', {
+      staffUserId: userId,
+      fullName: user.fullName,
+      scheduledFor: scheduledFor.toISOString(),
+      balancePesewas: owed,
+    });
+    this.logger.log(`Partner ${userId} asked for deletion; due ${scheduledFor.toISOString()}`);
+    return this.deletionStatus(userId);
+  }
+
+  /** DELETE /staff/me/deletion-request: changed their mind within the 48 hours. */
+  async cancelDeletion(userId: string) {
+    await this.partner(userId);
+    await this.prisma.staffUser.update({
+      where: { id: userId },
+      data: { deletionRequestedAt: null, deletionScheduledFor: null, deletionForfeitsBalance: false },
+    });
+    return this.deletionStatus(userId);
+  }
+
+  /** Requests whose 48 hours are up are carried out. Runs every 15 minutes. */
+  async runDueDeletions(now = this.now()): Promise<number> {
+    const due = await this.prisma.staffUser.findMany({
+      where: { deletedAt: null, deletionScheduledFor: { lte: now } },
+      select: { id: true },
+      take: 50,
+    });
+    let done = 0;
+    for (const { id } of due) {
+      try {
+        await this.deleteNow(id, 'owner (48-hour request)');
+        done++;
+      } catch (error) {
+        // Carrying a delivery or a cash-out still waiting: try again later.
+        this.logger.warn(`Scheduled deletion of ${id} postponed: ${(error as Error).message}`);
+      }
+    }
+    return done;
+  }
+
+  // ───────── Admin: delete at once ─────────
+
+  /** Partners waiting out their 48 hours, soonest first. */
+  async pendingDeletions() {
+    const rows = await this.prisma.staffUser.findMany({
+      where: { deletedAt: null, deletionScheduledFor: { not: null } },
+      select: { id: true, fullName: true, email: true, phone: true, deletionRequestedAt: true, deletionScheduledFor: true, deletionForfeitsBalance: true },
+      orderBy: { deletionScheduledFor: 'asc' },
+      take: 100,
+    });
+    return rows;
+  }
+
+  /**
+   * Step 1 for an admin: what deleting this partner will do, and a
+   * confirmation token valid for 5 minutes that step 2 must send back.
+   */
+  async adminDeletionPreview(staffId: string, adminId: string) {
+    const { user, profile } = await this.partner(staffId);
+    const [owed, carrying, pendingCashOuts, documents, deliveries] = await Promise.all([
+      this.wallet.balancePesewas(profile.id),
+      this.prisma.delivery.count({ where: { partnerId: profile.id, status: { in: UNFINISHED } } }),
+      this.prisma.payoutRequest.count({ where: { partnerId: profile.id, status: PayoutStatus.PENDING } }),
+      this.prisma.partnerDocument.count({ where: { partnerId: profile.id } }),
+      this.prisma.delivery.count({ where: { partnerId: profile.id } }),
+    ]);
+    const expiresAt = new Date(this.now().getTime() + CONFIRM_TOKEN_MS);
+    return {
+      partner: { id: user.id, fullName: user.fullName, email: user.email },
+      consequences: {
+        balanceLostPesewas: Math.max(0, owed),
+        documentsDeleted: documents,
+        deliveriesKeptWithoutName: deliveries,
+      },
+      blockers: [
+        ...(carrying ? [`Carrying ${carrying} delivery(ies): reassign or close them first`] : []),
+        ...(pendingCashOuts ? ['A cash-out is waiting: mark it paid or failed first'] : []),
+      ],
+      confirmation: {
+        token: this.confirmToken(staffId, adminId, expiresAt),
+        expiresAt: expiresAt.toISOString(),
+        typeExactly: user.fullName,
+      },
+    };
+  }
+
+  /**
+   * Step 2: deletes at once. Needs the token from the preview (5 minutes),
+   * the partner's full name typed exactly, `understood: true`, a reason and
+   * the admin's own password. Money still owed is recorded as forfeited.
+   */
+  async adminDeleteNow(
+    staffId: string,
+    adminId: string,
+    dto: { token: string; confirmName: string; understood: boolean; reason: string; password: string },
+  ) {
+    const { user } = await this.partner(staffId);
+    if (!this.checkToken(dto.token, staffId, adminId)) {
+      throw new BadRequestException({ message: 'The confirmation has expired. Open the deletion summary again.', code: 'CONFIRMATION_EXPIRED' });
+    }
+    if (dto.confirmName.trim() !== user.fullName.trim()) {
+      throw new BadRequestException({ message: `Type the partner's name exactly as shown: ${user.fullName}`, code: 'NAME_MISMATCH' });
+    }
+    if (dto.understood !== true) {
+      throw new BadRequestException({ message: 'Confirm that you understand this cannot be undone.', code: 'NOT_CONFIRMED' });
+    }
+    if (!dto.reason?.trim() || dto.reason.trim().length < 10) {
+      throw new BadRequestException({ message: 'Give a reason of at least 10 characters.', code: 'REASON_REQUIRED' });
+    }
+    await this.staff.assertCurrentPassword(adminId, dto.password);
+    await this.deleteNow(staffId, `admin:${adminId} (${dto.reason.trim()})`);
+    return { deleted: true };
+  }
+
+  // ───────── Internals ─────────
+
+  /** Money still owed in pesewas, after refusing what blocks a deletion. */
+  private async assertDeletable(partnerId: string): Promise<number> {
+    const [carrying, pendingCashOuts, owed] = await Promise.all([
+      this.prisma.delivery.count({ where: { partnerId, status: { in: UNFINISHED } } }),
+      this.prisma.payoutRequest.count({ where: { partnerId, status: PayoutStatus.PENDING } }),
+      this.wallet.balancePesewas(partnerId),
+    ]);
+    if (carrying > 0) {
+      throw new ConflictException({
+        message: 'Finish or hand back the deliveries being carried before deleting the account.',
+        code: 'DELIVERIES_IN_PROGRESS',
+      });
+    }
+    if (pendingCashOuts > 0) {
+      throw new ConflictException({
+        message: 'A cash-out is waiting to be paid. Delete the account once it has been paid.',
+        code: 'CASH_OUT_PENDING',
+      });
+    }
+    return Math.max(0, owed);
+  }
+
+  /**
+   * Wipes the account. Deliveries and money records stay (without the
+   * person); money still owed is written off as a FORFEITED payout so the
+   * books balance and nobody can cash it out later.
+   */
+  private async deleteNow(userId: string, by: string) {
+    const { user, profile } = await this.partner(userId);
+    const owed = await this.assertDeletable(profile.id);
+
     const documents = await this.prisma.partnerDocument.findMany({
       where: { partnerId: profile.id },
       select: { storagePath: true },
     });
-    const now = new Date();
+    const now = this.now();
     // Nobody can sign in with this: a random password nobody knows.
     const unusable = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
 
     await this.prisma.$transaction([
+      ...(owed > 0
+        ? [
+            this.prisma.partnerPayout.create({
+              data: {
+                partnerId: profile.id,
+                amount: new Prisma.Decimal(owed).dividedBy(100),
+                method: 'FORFEITED',
+                note: `Balance given up when the account was deleted by ${by}`,
+                createdById: by.startsWith('admin:') ? by.slice(6).split(' ')[0] : userId,
+              },
+            }),
+          ]
+        : []),
       this.prisma.staffUser.update({
         where: { id: userId },
         data: {
@@ -186,6 +381,7 @@ export class PartnerAccountService {
           isActive: false,
           deactivatedAt: now,
           deletedAt: now,
+          deletionScheduledFor: null,
           resetCodeHash: null,
           resetExpiresAt: null,
           resetAttempts: 0,
@@ -231,8 +427,40 @@ export class PartnerAccountService {
         this.logger.error(`Could not remove a deleted partner's document: ${(e as Error).message}`),
       );
     }
+    this.logger.log(`Partner account ${user.id} deleted by ${by}; forfeited ${owed} pesewas`);
+  }
 
-    this.logger.log(`Partner account ${user.id} deleted by its owner`);
-    return { deleted: true };
+  private confirmToken(staffId: string, adminId: string, expiresAt: Date) {
+    const exp = expiresAt.getTime();
+    const sig = createHmac('sha256', this.secret).update(`delete:${staffId}:${adminId}:${exp}`).digest('hex');
+    return `${exp}.${sig}`;
+  }
+
+  private checkToken(token: string, staffId: string, adminId: string): boolean {
+    const [expRaw, sig] = String(token ?? '').split('.');
+    const exp = Number(expRaw);
+    if (!Number.isFinite(exp) || !sig || exp < this.now().getTime()) return false;
+    const want = createHmac('sha256', this.secret).update(`delete:${staffId}:${adminId}:${exp}`).digest('hex');
+    return want.length === sig.length && timingSafeEqual(Buffer.from(want), Buffer.from(sig));
+  }
+
+  private get secret() {
+    return this.config?.get<string>('jwt.secret') ?? 'partner-deletion';
+  }
+
+  /** The current time. A method so tests can pin it. */
+  protected now() {
+    return new Date();
+  }
+
+  onModuleInit() {
+    this.timer = setInterval(() => {
+      this.runDueDeletions().catch((e) => this.logger.error(`Deletion sweep failed: ${(e as Error).message}`));
+    }, SWEEP_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
   }
 }
