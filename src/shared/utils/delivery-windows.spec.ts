@@ -1,5 +1,6 @@
 import {
   checkoutWindows,
+  isDeliveryDay,
   allowedWindows,
   assignWindow,
   nextWindow,
@@ -97,3 +98,42 @@ describe('checkoutWindows', () => {
     ]);
   });
 });
+
+describe('closed delivery days', () => {
+  // 6 Dec 2026 is a Sunday.
+  const sundays = { closedWeekdays: [0], closedDates: [] };
+
+  it('skips a closed weekday at checkout', () => {
+    const list = checkoutWindows(new Date('2026-12-05T16:00:00Z'), sundays); // Saturday 4 PM
+    expect(list.map((w) => `${w.start.toISOString().slice(5, 13)} ${w.slot}`)).toEqual([
+      '12-07T10 MORNING',
+      '12-07T16 AFTERNOON',
+      '12-08T10 MORNING',
+      '12-08T16 AFTERNOON',
+      '12-09T10 MORNING',
+      '12-09T16 AFTERNOON',
+    ]);
+  });
+
+  it('skips a holiday, and a closed first day', () => {
+    const rules = { closedWeekdays: [], closedDates: ['2026-12-02', '2026-12-03'] };
+    const list = checkoutWindows(new Date('2026-12-02T08:00:00Z'), rules);
+    expect(list[0].start.toISOString()).toBe('2026-12-04T10:00:00.000Z');
+    expect(isDeliveryDay(new Date('2026-12-25T10:00:00Z'), { closedWeekdays: [], closedDates: ['2026-12-25'] })).toBe(false);
+  });
+
+  it('rescheduling offers the next two windows on open days, keeping the original', () => {
+    const saturdayPm = checkoutWindows(new Date('2026-12-05T10:00:00Z'))[0]; // Sat 4 PM
+    const allowed = allowedWindows(saturdayPm, sundays);
+    expect(allowed.map((w) => w.start.toISOString())).toEqual([
+      '2026-12-05T16:00:00.000Z',
+      '2026-12-07T10:00:00.000Z',
+      '2026-12-07T16:00:00.000Z',
+    ]);
+  });
+
+  it('every day closed: nothing to offer', () => {
+    expect(checkoutWindows(new Date('2026-12-02T08:00:00Z'), { closedWeekdays: [0, 1, 2, 3, 4, 5, 6], closedDates: [] })).toEqual([]);
+  });
+});
+

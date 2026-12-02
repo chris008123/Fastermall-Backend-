@@ -88,23 +88,74 @@ export function windowStartingAt(start: Date): DeliveryWindow | null {
 }
 
 /**
+ * Days with no marketplace deliveries, set by an admin: weekdays closed every
+ * week (0 = Sunday ... 6 = Saturday) and single dates (holidays,
+ * "YYYY-MM-DD", Ghana time).
+ */
+export interface DeliveryDayRules {
+  closedWeekdays: number[];
+  closedDates: string[];
+}
+
+export const ALL_DAYS_OPEN: DeliveryDayRules = { closedWeekdays: [], closedDates: [] };
+
+/** "YYYY-MM-DD" of a moment, in Ghana time (= UTC). */
+export function ghanaDate(at: Date): string {
+  return at.toISOString().slice(0, 10);
+}
+
+/** Whether marketplace deliveries run on the day of `at`. */
+export function isDeliveryDay(at: Date, rules: DeliveryDayRules = ALL_DAYS_OPEN): boolean {
+  return !rules.closedWeekdays.includes(at.getUTCDay()) && !rules.closedDates.includes(ghanaDate(at));
+}
+
+// How far ahead we look for open windows: two months covers any sensible
+// set of closed days; if everything is closed, nothing is offered.
+const SEARCH_LIMIT = 120;
+
+/** The next `count` windows after `window` on open days. */
+export function nextOpenWindows(window: DeliveryWindow, count: number, rules: DeliveryDayRules = ALL_DAYS_OPEN): DeliveryWindow[] {
+  const out: DeliveryWindow[] = [];
+  let current = window;
+  for (let i = 0; i < SEARCH_LIMIT && out.length < count; i++) {
+    current = nextWindow(current);
+    if (isDeliveryDay(current.start, rules)) out.push(current);
+  }
+  return out;
+}
+
+/**
  * How many windows a customer can choose from at checkout: the earliest one
  * (from the cut-offs above) and the ones after it, three days in all.
  */
 export const CHECKOUT_WINDOW_CHOICES = 6;
 
-/** The windows a customer may book for an order placed at `placedAt`. */
-export function checkoutWindows(placedAt: Date): DeliveryWindow[] {
+/**
+ * Open windows from the earliest one for an order placed at `placedAt`, in
+ * order, skipping closed days. `count` of them (fewer only if every day in
+ * the next two months is closed).
+ */
+export function openWindowsFrom(placedAt: Date, count: number, rules: DeliveryDayRules = ALL_DAYS_OPEN): DeliveryWindow[] {
   const first = assignWindow(placedAt);
-  return [first, ...nextWindows(first, CHECKOUT_WINDOW_CHOICES - 1)];
+  const head = isDeliveryDay(first.start, rules) ? [first] : [];
+  return [...head, ...nextOpenWindows(first, count - head.length, rules)];
+}
+
+/** The windows a customer may book for an order placed at `placedAt`. */
+export function checkoutWindows(placedAt: Date, rules: DeliveryDayRules = ALL_DAYS_OPEN): DeliveryWindow[] {
+  return openWindowsFrom(placedAt, CHECKOUT_WINDOW_CHOICES, rules);
 }
 
 /** Number of alternatives a customer may pick from, after the original. */
 export const RESCHEDULE_ALTERNATIVES = 2;
 
-/** The original window plus the only windows it may be moved to, in order. */
-export function allowedWindows(original: DeliveryWindow): DeliveryWindow[] {
-  return [original, ...nextWindows(original, RESCHEDULE_ALTERNATIVES)];
+/**
+ * The original window plus the only windows it may be moved to: the next two
+ * on open days. The original is always kept, even if its day was closed
+ * after the order was booked.
+ */
+export function allowedWindows(original: DeliveryWindow, rules: DeliveryDayRules = ALL_DAYS_OPEN): DeliveryWindow[] {
+  return [original, ...nextOpenWindows(original, RESCHEDULE_ALTERNATIVES, rules)];
 }
 
 const DAY = new Intl.DateTimeFormat('en-GB', {
