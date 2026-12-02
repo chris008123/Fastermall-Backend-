@@ -81,6 +81,8 @@ Production API: `https://fastermall-super-app-backend.onrender.com/api/v1`
 | ★ `PROMOTION_IMAGES_BUCKET` | `promotion-images` | Public bucket (popup images and Lottie animations) |
 | `PROMOTION_LOTTIE_MAX_BYTES` | `524288` | Largest Lottie file for a promotion (default 512 KB) |
 | ★ `PREORDER_IMAGES_BUCKET` / `PREORDER_IMAGES_MAX` | `preorder-references` / `5` | Private bucket |
+| ★ `FOOD_IMAGES_BUCKET` | `food-images` | Public bucket for food vendor and menu item photos (Dec 2026) |
+| ★ `CLAMAV_HOST` / `CLAMAV_PORT` / `CLAMAV_TIMEOUT_MS` | *(off)* / `3310` / `30000` | Virus-scan partner documents with ClamAV (clamd). Empty host = no scanning. Run e.g. the `clamav/clamav` Docker image as a private Render service and point this at it. While set, a scanner outage makes document uploads answer 503 until it is back |
 | `APP_MIN_VERSION_PARTNER`, `APP_MIN_VERSION_CUSTOMER`, `APP_UPDATE_URL_PARTNER`, `APP_UPDATE_URL_CUSTOMER` | | Force-update prompt in the apps (see section 7) |
 | `MAINTENANCE_MODE`, `MAINTENANCE_MESSAGE`, `SUPPORT_PHONE`, `SUPPORT_EMAIL` | | Served at `GET /app/config` |
 | ★ `PRIVACY_URL`, `TERMS_URL` | | Served at `GET /app/config`. Set to `https://fastermall-super-app-backend.onrender.com/api/v1/legal/privacy/page` and `…/legal/terms/page`: the pages admins edit in the console (Settings → Legal pages) |
@@ -116,6 +118,20 @@ Migrations added in this release, all additive (new tables, nullable or defaulte
 | `20261112090000_add_partner_applications` | Partner applications table + enum |
 | `20261113120000_product_image_thumbnails` | Thumbnail, width and height on product photos; thumbnail on products (nullable columns) |
 | `20261113150000_add_legal_pages` | Legal pages table, filled with the draft privacy policy and terms of use (new table only) |
+| `20261120120000_promotion_lottie_and_stats` | Lottie animation and view/click/dismiss counters on promotions (new columns) |
+
+December 2026 release (2 Dec), also additive:
+
+| Migration | Adds |
+| --- | --- |
+| `20261202090000_laundry_cancelled_status` | `CANCELLED` laundry status (unpaid laundry orders now expire) |
+| `20261202093000_delivery_failure_reason` | `deliveries.failureReason` (nullable) |
+| `20261202110000_marketplace_commitment` | `MassClass` enum, `products.massClass` (default NORMAL), `orders.amountDueOnDelivery` (default 0), `payments.balanceOrderId` (nullable, unique) |
+| `20261202130000_laundry_commission` | Commission columns on laundry orders (nullable) and the `laundry_vendor_payouts` table |
+| `20261202150000_staff_account_deletion` | `staff_users.deletedAt` (nullable). Staff lookups select it, so run the migration **before** starting the new code or staff login fails |
+| `20261202170000_food_images` | Photo path and thumbnail columns on food vendors and menu items (nullable) |
+
+These were checked against `prisma migrate diff` (old schema → new schema) but not run on a real database: try them on a copy first (section 1).
 
 Check afterwards: `npx prisma migrate status` should say *Database schema is up to date*.
 
@@ -177,6 +193,15 @@ The new features are empty until someone fills them in:
 8. **Delivery Partners → Applications**: review pending applications.
 9. **Privacy policy:** mention that the rider carrying an order sees the customer's phone number.
 
+December 2026 release:
+
+10. **Settings → laundry cut-off** (`laundryPickupCutoffHour`, default 17). Laundry is collected and returned only 5–8 PM: orders before the cut-off are collected the same evening and come back the next evening.
+11. **Products → weight class** (`massClass`: NORMAL, MEDIUM, HEAVY). Set it on heavy items (fridges and the like) **before** switching the commitment on; every product starts as NORMAL.
+12. **Settings → marketplace commitment.** Check the fees (`commitmentFeeNormal/Medium/Heavy`, default 15/30/50) and the seasonal discount (`commitmentDiscountPercent`). Leave `marketplaceCommitmentEnabled` **off until the new customer app can pay the items on delivery** (`POST /payments/initialize` with `purpose: "BALANCE"`). With it on and an old app, customers can't pay for their items and admins can't mark those orders delivered.
+13. **Laundry vendor commission**: set `commissionRate` on the vendor (only one for now). Statements and payouts are under `/admin/laundry/vendors/:id/statement` and `/payouts`.
+14. **Partner documents gate** (`partnerDocumentsRequired`): it can now be switched on from Settings (before, the request was refused).
+15. **Food photos**: upload vendor and dish photos (`POST /food/vendors/:id/image`, `/food/menu-items/:id/image`).
+
 ---
 
 ## 7. Apps
@@ -203,7 +228,7 @@ From the audit of 13 Nov 2026 (`presentation/` has the full write-up). None bloc
 
 ## 9. If something goes wrong
 
-- **Code problem:** redeploy the previous commit in Render. The migrations are additive, so older code keeps working with the newer database.
+- **Code problem:** redeploy the previous commit in Render. The migrations are additive, so older code keeps working with the newer database. One exception (Dec 2026): once a laundry order has expired as `CANCELLED`, code from before that release can't read it (its client doesn't know the value), so laundry lists would fail. Roll back only before any laundry order has expired, or set those orders back by hand first.
 - **Migration failed part-way:** `npx prisma migrate status` shows which one. Fix the cause, then `npx prisma migrate resolve --rolled-back <name>` and deploy again. Restore the backup only if data is damaged.
 - **No emails:** check the `SMTP_*` variables and the Render logs (`Failed to send partner approval email`). Approvals still succeed; set a password for the partner in **Staff** meanwhile.
 
