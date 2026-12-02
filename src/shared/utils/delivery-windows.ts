@@ -87,6 +87,18 @@ export function windowStartingAt(start: Date): DeliveryWindow | null {
   return null;
 }
 
+/**
+ * How many windows a customer can choose from at checkout: the earliest one
+ * (from the cut-offs above) and the ones after it, three days in all.
+ */
+export const CHECKOUT_WINDOW_CHOICES = 6;
+
+/** The windows a customer may book for an order placed at `placedAt`. */
+export function checkoutWindows(placedAt: Date): DeliveryWindow[] {
+  const first = assignWindow(placedAt);
+  return [first, ...nextWindows(first, CHECKOUT_WINDOW_CHOICES - 1)];
+}
+
 /** Number of alternatives a customer may pick from, after the original. */
 export const RESCHEDULE_ALTERNATIVES = 2;
 

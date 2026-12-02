@@ -1,4 +1,5 @@
 import {
+  checkoutWindows,
   allowedWindows,
   assignWindow,
   nextWindow,
@@ -80,5 +81,19 @@ describe('labels', () => {
       end: '2026-11-08T18:00:00.000Z',
       label: 'Sun 8 Nov, 4:00 PM – 6:00 PM',
     });
+  });
+});
+
+describe('checkoutWindows', () => {
+  it('offers the earliest window and the five after it (three days)', () => {
+    const list = checkoutWindows(new Date('2026-12-02T10:30:00Z'));
+    expect(list.map((w) => `${w.start.toISOString().slice(5, 13)} ${w.slot}`)).toEqual([
+      '12-02T16 AFTERNOON',
+      '12-03T10 MORNING',
+      '12-03T16 AFTERNOON',
+      '12-04T10 MORNING',
+      '12-04T16 AFTERNOON',
+      '12-05T10 MORNING',
+    ]);
   });
 });
