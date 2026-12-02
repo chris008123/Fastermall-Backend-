@@ -321,6 +321,13 @@ export class LogisticsService {
         });
       }
     } else if (payment.laundryOrderId) {
+      // A payment that lands after the order expired doesn't send a rider.
+      const laundry = await this.prisma.laundryOrder.findUnique({
+        where: { id: payment.laundryOrderId },
+        select: { status: true },
+      });
+      if (laundry?.status === 'CANCELLED') return;
+
       const existing = await this.prisma.delivery.findUnique({
         where: {
           laundryOrderId: payment.laundryOrderId,

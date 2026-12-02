@@ -26,6 +26,7 @@ describe('paid before dispatch', () => {
     beforeEach(() => {
       prisma = {
         delivery: { findUnique: jest.fn(), create: jest.fn(), count: jest.fn() },
+        laundryOrder: { findUnique: jest.fn().mockResolvedValue({ status: 'PICKUP_REQUESTED' }) },
         deliveryPartnerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', staffUserId: 's1' }) },
         $transaction: jest.fn(),
       };
@@ -73,6 +74,12 @@ describe('paid before dispatch', () => {
       prisma.delivery.findUnique.mockResolvedValue({ id: 'd1', status: 'FAILED', partnerId: null, claimedByStaffId: null });
       await svc.handlePaymentSuccessful({ orderId: 'o1' });
       expect(events.emit).not.toHaveBeenCalledWith('delivery.created', expect.anything());
+    });
+
+    it('does not send a rider for a laundry order that expired before the payment landed', async () => {
+      prisma.laundryOrder.findUnique.mockResolvedValue({ status: 'CANCELLED' });
+      await svc.handlePaymentSuccessful({ laundryOrderId: 'l1' });
+      expect(prisma.delivery.create).not.toHaveBeenCalled();
     });
   });
 });
