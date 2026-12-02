@@ -11,6 +11,11 @@ export default () => ({
     maxBytes: parseInt(process.env.PRODUCT_IMAGE_MAX_BYTES || String(5 * 1024 * 1024), 10),
     maxPerProduct: parseInt(process.env.PRODUCT_IMAGES_MAX || '5', 10),
   },
+  foodImages: {
+    // PUBLIC Supabase bucket for food vendor and menu item photos, created
+    // automatically on first upload.
+    bucket: process.env.FOOD_IMAGES_BUCKET || 'food-images',
+  },
   promotionImages: {
     // PUBLIC Supabase bucket, created automatically on first upload.
     bucket: process.env.PROMOTION_IMAGES_BUCKET || 'promotion-images',

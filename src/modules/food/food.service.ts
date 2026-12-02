@@ -206,7 +206,8 @@ export class FoodService {
   // ============================================================
 
   // ADMIN may manage every vendor. A VENDOR may only manage vendors they own.
-  private async assertCanManageVendor(actor: StaffActor, vendorId: string) {
+  // Also used by FoodImagesService.
+  async assertCanManageVendor(actor: StaffActor, vendorId: string) {
     const vendor = await this.prisma.foodVendor.findUnique({
       where: { id: vendorId },
       select: { id: true, ownerStaffId: true },
