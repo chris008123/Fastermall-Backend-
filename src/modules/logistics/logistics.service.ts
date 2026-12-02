@@ -27,6 +27,7 @@ import { maskNumber } from '../../shared/mask';
 import { afterCursor, toPage } from '../../shared/pagination/cursor';
 import { withCustomerPhoneRule } from '../../shared/utils/customer-phone';
 import { stripDeliverySecrets } from '../../shared/utils/delivery-secrets';
+import { DISPATCH_READY, isDispatchReady, NOT_PAID_YET } from '../../shared/utils/dispatch-ready';
 
 // Short-distance deliveries go to walking partners, longer ones need a motorcycle.
 // Distance isn't tracked yet at the order level because GPS/maps are not part of
@@ -217,7 +218,9 @@ export class LogisticsService {
       const open =
         !delivery.partnerId &&
         delivery.status === DeliveryStatus.ASSIGNED &&
-        delivery.order?.type === OrderType.FOOD;
+        delivery.order?.type === OrderType.FOOD &&
+        // Unpaid jobs aren't offered, so they can't be opened either.
+        (await this.prisma.delivery.count({ where: { id, AND: [DISPATCH_READY] } })) > 0;
       if (!mine && !open) throw new NotFoundException('Delivery not found');
     }
 
@@ -276,11 +279,10 @@ export class LogisticsService {
   }
 
   /**
-   * Creates a delivery after a successful payment.
-   *
-   * This is kept for the eventual real payment flow.
-   * The check prevents duplicate deliveries because FOOD orders currently
-   * create their delivery directly when the order is created.
+   * Once an order is paid, its delivery is announced (food: riders are
+   * alerted). Marketplace and food orders already have a delivery row from
+   * checkout (it holds the handover code) but it stays hidden until now;
+   * laundry deliveries are created here.
    */
   @OnEvent('payment.successful')
   async handlePaymentSuccessful(payment: {
@@ -294,7 +296,19 @@ export class LogisticsService {
         },
       });
 
-      if (!existing) {
+      if (existing) {
+        // Announce it now, unless it was already taken or closed.
+        if (
+          existing.status === DeliveryStatus.ASSIGNED &&
+          !existing.partnerId &&
+          !existing.claimedByStaffId
+        ) {
+          this.events.emit('delivery.created', {
+            deliveryId: existing.id,
+            orderId: payment.orderId,
+          });
+        }
+      } else {
         const created = await this.prisma.delivery.create({
           data: {
             orderId: payment.orderId,
@@ -349,6 +363,8 @@ export class LogisticsService {
         partnerId: null,
         claimedByStaffId: null,
         status: DeliveryStatus.ASSIGNED,
+        // Unpaid orders are not offered to anyone.
+        AND: [DISPATCH_READY],
         ...(role === StaffRole.ADMIN
           ? {}
           : { order: { type: OrderType.FOOD } }),
@@ -397,7 +413,7 @@ export class LogisticsService {
           id: deliveryId,
         },
         include: {
-          order: { select: { type: true } },
+          order: { select: { type: true, payment: { select: { status: true, method: true } } } },
         },
       });
 
@@ -405,6 +421,11 @@ export class LogisticsService {
       throw new NotFoundException(
         'Delivery not found',
       );
+    }
+
+    // Nobody (rider or admin) takes a job before the customer has paid.
+    if (!isDispatchReady(delivery)) {
+      throw new ConflictException(NOT_PAID_YET);
     }
 
     const runByAdmin = isRunByAdmin(delivery);
@@ -475,12 +496,14 @@ export class LogisticsService {
                 id: deliveryId,
                 partnerId: null,
                 status: DeliveryStatus.ASSIGNED,
+                AND: [DISPATCH_READY],
               }
             : {
                 id: deliveryId,
                 partnerId: null,
                 claimedByStaffId: null,
                 status: DeliveryStatus.ASSIGNED,
+                AND: [DISPATCH_READY],
               },
           data: profile
             ? {

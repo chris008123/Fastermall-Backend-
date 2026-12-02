@@ -1,6 +1,10 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { LogisticsService } from './logistics.service';
 import { stripDeliverySecrets } from '../../shared/utils/delivery-secrets';
+import { DISPATCH_READY } from '../../shared/utils/dispatch-ready';
+
+// A paid order: deliveries are only offered once the customer has paid.
+const PAID = { status: 'SUCCESSFUL', method: 'MOBILE_MONEY' };
 
 // The handover code's hash/ciphertext must never reach a partner or admin
 // app. A 6-digit bcrypt hash can be brute-forced offline.
@@ -18,7 +22,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   partnerId: null,
   claimedByStaffId: null,
   status: 'ASSIGNED',
-  order: { type: 'FOOD', customer: { id: 'c1', fullName: 'Ama' } },
+  order: { type: 'FOOD', payment: PAID, customer: { id: 'c1', fullName: 'Ama' } },
   laundryOrder: null,
   ...SECRETS,
   ...over,

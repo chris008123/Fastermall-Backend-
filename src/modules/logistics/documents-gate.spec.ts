@@ -2,6 +2,10 @@ import { ForbiddenException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { LogisticsService } from './logistics.service';
 import { partnerVerification } from './documents.service';
+import { DISPATCH_READY } from '../../shared/utils/dispatch-ready';
+
+// A paid order: deliveries are only offered once the customer has paid.
+const PAID = { status: 'SUCCESSFUL', method: 'MOBILE_MONEY' };
 
 // With the partnerDocumentsRequired setting on, a partner must have every
 // required document approved (and unexpired) to go online or take a delivery.
@@ -32,7 +36,7 @@ describe('LogisticsService: documents gate', () => {
         update: jest.fn().mockResolvedValue({ id: 'p1', isAvailable: true }),
       },
       partnerDocument: { findMany: jest.fn().mockResolvedValue(docs) },
-      delivery: { findUnique: jest.fn().mockResolvedValue({ id: 'd1', partnerId: null, claimedByStaffId: null, status: 'ASSIGNED', order: { type: 'FOOD' } }) },
+      delivery: { findUnique: jest.fn().mockResolvedValue({ id: 'd1', partnerId: null, claimedByStaffId: null, status: 'ASSIGNED', order: { type: 'FOOD', payment: PAID } }) },
       $transaction: jest.fn().mockResolvedValue({ id: 'd1' }),
     };
     const settings = { get: jest.fn().mockResolvedValue(required) };

@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { LogisticsService } from './logistics.service';
+import { DISPATCH_READY } from '../../shared/utils/dispatch-ready';
+
+// A paid order: deliveries are only offered once the customer has paid.
+const PAID = { status: 'SUCCESSFUL', method: 'MOBILE_MONEY' };
 
 describe('LogisticsService — food-only rule for delivery partners', () => {
   let svc: LogisticsService;
@@ -27,6 +31,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
       expect(prisma.delivery.findMany.mock.calls[0][0].where).toMatchObject({
         partnerId: null,
         order: { type: 'FOOD' },
+        AND: [DISPATCH_READY],
       });
     });
 
@@ -38,14 +43,14 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
     it('lets an admin see every unassigned delivery', async () => {
       await svc.findUnassigned('ADMIN');
       const where = prisma.delivery.findMany.mock.calls[0][0].where;
-      expect(where).toEqual({ partnerId: null, claimedByStaffId: null, status: 'ASSIGNED' });
+      expect(where).toEqual({ partnerId: null, claimedByStaffId: null, status: 'ASSIGNED', AND: [DISPATCH_READY] });
       expect(where.order).toBeUndefined();
     });
   });
 
   describe('claim', () => {
     it('refuses a marketplace delivery', async () => {
-      prisma.delivery.findUnique.mockResolvedValue({ id: 'd1', partnerId: null, status: 'ASSIGNED', order: { type: 'MARKETPLACE' } });
+      prisma.delivery.findUnique.mockResolvedValue({ id: 'd1', partnerId: null, status: 'ASSIGNED', order: { type: 'MARKETPLACE', payment: PAID } });
       await expect(svc.claim('d1', 's1', 'DELIVERY_PARTNER')).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
@@ -60,7 +65,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
 
   describe('claim — limits and races', () => {
     let tx: any;
-    const food = { id: 'd3', orderId: 'o3', partnerId: null, status: 'ASSIGNED', order: { type: 'FOOD' } };
+    const food = { id: 'd3', orderId: 'o3', partnerId: null, status: 'ASSIGNED', order: { type: 'FOOD', payment: PAID } };
 
     beforeEach(() => {
       delete process.env.MAX_ACTIVE_FOOD_DELIVERIES;
@@ -88,7 +93,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
     it('lets a partner claim a food delivery, only while it is still unclaimed', async () => {
       await expect(svc.claim('d3', 's1', 'DELIVERY_PARTNER')).resolves.toMatchObject({ id: 'd3' });
       expect(tx.delivery.updateMany).toHaveBeenCalledWith({
-        where: { id: 'd3', partnerId: null, status: 'ASSIGNED' },
+        where: { id: 'd3', partnerId: null, status: 'ASSIGNED', AND: [DISPATCH_READY] },
         data: { partnerId: 'p1', status: 'EN_ROUTE_TO_PICKUP' },
       });
       expect(tx.$queryRaw).toHaveBeenCalled(); // partner row lock
@@ -157,7 +162,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
   describe('updateStatus — ordered steps', () => {
     let tx: any;
 
-    const delivery = (status: string) => ({ id: 'd1', status, partnerId: 'p1', orderId: 'o1', order: { type: 'FOOD' } });
+    const delivery = (status: string) => ({ id: 'd1', status, partnerId: 'p1', orderId: 'o1', order: { type: 'FOOD', payment: PAID } });
     const dto = (status: string) => ({ status }) as any;
 
     beforeEach(() => {
@@ -281,7 +286,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
     let tx: any;
     const market = (over: object = {}) => ({
       id: 'm1', orderId: 'o9', laundryOrderId: null, partnerId: null, claimedByStaffId: null,
-      status: 'ASSIGNED', order: { type: 'MARKETPLACE' }, ...over,
+      status: 'ASSIGNED', order: { type: 'MARKETPLACE', payment: PAID }, ...over,
     });
     const laundry = (over: object = {}) => ({
       id: 'l1', orderId: null, laundryOrderId: 'lo1', partnerId: null, claimedByStaffId: null,
@@ -314,7 +319,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
           prisma.delivery.findUnique.mockResolvedValue(d);
           await svc.claim(d.id, 'admin1', 'ADMIN');
           expect(tx.delivery.updateMany).toHaveBeenCalledWith({
-            where: { id: d.id, partnerId: null, claimedByStaffId: null, status: 'ASSIGNED' },
+            where: { id: d.id, partnerId: null, claimedByStaffId: null, status: 'ASSIGNED', AND: [DISPATCH_READY] },
             data: { claimedByStaffId: 'admin1', status: 'EN_ROUTE_TO_PICKUP' },
           });
           expect(tx.deliveryStatusEvent.create).toHaveBeenCalledWith({ data: { deliveryId: d.id, status: 'EN_ROUTE_TO_PICKUP' } });
@@ -348,7 +353,7 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
       });
 
       it('a food claim by an admin without a partner profile is still refused', async () => {
-        prisma.delivery.findUnique.mockResolvedValue({ ...market(), order: { type: 'FOOD' } });
+        prisma.delivery.findUnique.mockResolvedValue({ ...market(), order: { type: 'FOOD', payment: PAID } });
         await expect(svc.claim('m1', 'admin1', 'ADMIN')).rejects.toThrow('You are not registered as a delivery partner');
       });
     });
