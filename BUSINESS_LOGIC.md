@@ -74,7 +74,8 @@ Customers and staff are separate account tables with separate logins (`identity/
     3. The admin delivers.
     4. The customer pays the items by MoMo in the app.
     5. Only then can the admin mark the order delivered (`BALANCE_NOT_PAID` otherwise).
-  - If the customer cancels, the fee is refunded, and the items too if they were already paid.
+  - **The fee is the customer's commitment:** if the customer cancels, it is **kept** (items already paid are refunded). If Fastermall cancels (out of stock, say), the fee and any paid items are refunded automatically.
+  - Items are paid on delivery by **Mobile Money or card**, both through Paystack. Never cash.
   - The switch stays **off until the customer app can pay the items on delivery**.
 - **Who delivers**: admins, not partners. An admin accepts the job (only once the order is paid) and marks it delivered.
 - **Reviews**: one per customer per product, allowed only after an order containing it was delivered.
@@ -237,8 +238,11 @@ ASSIGNED → EN_ROUTE_TO_PICKUP → (PAY_VENDOR) → PICKED_UP → EN_ROUTE_TO_C
 1. **Becoming a partner**: apply (18+), get approved by an admin, receive an emailed setup code (7 days), then set your own password.
 2. **Leaving** (`partner-account.service.ts`)
    - A partner can **export all their data** at any time.
-   - A partner can **delete their account** with their password. Personal details, documents (files too), devices, notifications and the application are wiped; deliveries and money records stay for the books.
-   - Deletion is refused while the partner is carrying a delivery, has a cash-out waiting, or is still owed money.
+   - A partner can **ask to delete their account** with their password. It is deleted **48 hours later**, and they can cancel any time before then.
+   - If they are still owed money they must **agree to lose it**; it is written off when the account goes.
+   - The request is refused while they are carrying a delivery or have a cash-out waiting.
+   - At deletion, personal details, documents (files too), devices, notifications and the application are wiped. Deliveries and money records stay for the books.
+   - **Only an admin can delete at once**, and only through deliberate steps: a summary of what will be lost, the partner's name typed exactly, "I understand", a reason and the admin's own password (a 5-minute confirmation).
    - A deleted account can't be reactivated.
 
 ---
