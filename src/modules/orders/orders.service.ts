@@ -40,7 +40,9 @@ import { normalizeOrderPaymentMethod } from '../payments/payment-methods';
 import { lineKey, OptionChoice, priceWithOptions } from '../food/menu-options';
 import {
   allowedWindows,
-  checkoutWindows,
+  CHECKOUT_WINDOW_CHOICES,
+  DeliveryDayRules,
+  openWindowsFrom,
   DeliveryWindow,
   presentWindow,
   windowStartingAt,
@@ -388,7 +390,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     // GET /orders/delivery-windows, or the earliest one when they didn't
     // (older apps). Food orders are delivered straight away.
     const window =
-      dto.type === OrderType.MARKETPLACE ? this.pickWindow(dto.deliveryWindowStart) : null;
+      dto.type === OrderType.MARKETPLACE ? await this.pickWindow(dto.deliveryWindowStart) : null;
+    const windowCapacity = window ? (await this.windowRules()).capacity : 0;
 
     // Take the stock first, atomically (all lines or none). If anything
     // below fails, give it back.
@@ -413,8 +416,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
     let order;
     try {
-      order = await this.prisma.order.create({
-        data: {
+      const data = {
           customerId,
           idempotencyKey,
           type: dto.type,
@@ -433,8 +435,16 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
                 originalWindowStart: window.start,
               }
             : {}),
-        },
-      });
+      } satisfies Prisma.OrderUncheckedCreateInput;
+      // With a window limit, the count and the insert happen under a lock on
+      // that window, so two customers can't both take its last place.
+      order =
+        window && windowCapacity > 0
+          ? await this.prisma.$transaction(async (tx) => {
+              await this.assertRoomInWindow(tx, window.start, windowCapacity);
+              return tx.order.create({ data });
+            })
+          : await this.prisma.order.create({ data });
     } catch (error) {
       await releaseReserved();
       // Two retries with the same key arrived together and the other one
@@ -512,14 +522,90 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     return orderWithDelivery ? withDeliveryWindow(orderWithDelivery) : orderWithDelivery;
   }
 
+  // ───────── Window limits and closed days (admin settings) ─────────
+
+  private async windowRules(): Promise<{ rules: DeliveryDayRules; capacity: number }> {
+    const s = this.settings ? await this.settings.getAll() : null;
+    return {
+      rules: {
+        closedWeekdays: s?.marketplaceClosedWeekdays ?? [],
+        closedDates: s?.marketplaceClosedDates ?? [],
+      },
+      capacity: s?.marketplaceWindowCapacity ?? 0,
+    };
+  }
+
+  /** Live marketplace orders booked in each of these windows, by start time. */
+  private async windowLoad(starts: Date[]): Promise<Map<number, number>> {
+    if (starts.length === 0) return new Map();
+    const rows = await this.prisma.order.groupBy({
+      by: ['deliveryWindowStart'],
+      where: {
+        type: OrderType.MARKETPLACE,
+        deliveryWindowStart: { in: starts },
+        status: { notIn: [OrderStatus.CANCELLED, OrderStatus.REFUNDED] },
+      },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((r) => [r.deliveryWindowStart!.getTime(), r._count._all]));
+  }
+
+  /**
+   * Locks the window (until the transaction ends) and refuses it when full.
+   * `exceptOrderId` leaves out the order being moved.
+   */
+  private async assertRoomInWindow(
+    tx: Prisma.TransactionClient,
+    start: Date,
+    capacity: number,
+    exceptOrderId?: string,
+  ) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`delivery-window:${start.toISOString()}`}))`;
+    const booked = await tx.order.count({
+      where: {
+        type: OrderType.MARKETPLACE,
+        deliveryWindowStart: start,
+        status: { notIn: [OrderStatus.CANCELLED, OrderStatus.REFUNDED] },
+        ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}),
+      },
+    });
+    if (booked >= capacity) {
+      throw new ConflictException({
+        message: 'That delivery time has just filled up. Pick another one.',
+        code: 'WINDOW_FULL',
+      });
+    }
+  }
+
+  /**
+   * The windows a customer can book now: open days only, and none that is
+   * full. The first CHECKOUT_WINDOW_CHOICES that are left.
+   */
+  private async bookableWindows(): Promise<DeliveryWindow[]> {
+    const { rules, capacity } = await this.windowRules();
+    if (capacity <= 0) return openWindowsFrom(this.now(), CHECKOUT_WINDOW_CHOICES, rules);
+    // Look further ahead so full windows can be skipped (about two weeks).
+    const candidates = openWindowsFrom(this.now(), CHECKOUT_WINDOW_CHOICES * 5, rules);
+    const load = await this.windowLoad(candidates.map((w) => w.start));
+    return candidates
+      .filter((w) => (load.get(w.start.getTime()) ?? 0) < capacity)
+      .slice(0, CHECKOUT_WINDOW_CHOICES);
+  }
+
   /** The windows a marketplace customer can choose from right now. */
-  getCheckoutWindows() {
-    return { windows: checkoutWindows(this.now()).map(presentWindow) };
+  async getCheckoutWindows() {
+    return { windows: (await this.bookableWindows()).map(presentWindow) };
   }
 
   // The window the customer chose, if it is one they were offered.
-  private pickWindow(start: string | undefined): DeliveryWindow {
-    const offered = checkoutWindows(this.now());
+  private async pickWindow(start: string | undefined): Promise<DeliveryWindow> {
+    const offered = await this.bookableWindows();
+    if (offered.length === 0) {
+      throw new ConflictException({
+        message: 'There are no delivery times available right now. Please try again later.',
+        code: 'NO_WINDOWS_AVAILABLE',
+      });
+    }
     if (!start) return offered[0];
     const at = new Date(start).getTime();
     const chosen = offered.find((w) => w.start.getTime() === at);
@@ -672,6 +758,15 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     const { order, current, original } = await this.ownWindowedOrder(orderId, customerId);
     const now = this.now();
     const blocker = this.rescheduleBlocker(order, current, now);
+    const { rules, capacity } = await this.windowRules();
+    const options = allowedWindows(original, rules);
+    const load = capacity > 0 ? await this.windowLoad(options.map((w) => w.start)) : new Map<number, number>();
+    // A window is full for this order if others fill it (its own place counts
+    // only where it is booked now).
+    const isFull = (w: DeliveryWindow) =>
+      capacity > 0 &&
+      w.start.getTime() !== current.start.getTime() &&
+      (load.get(w.start.getTime()) ?? 0) >= capacity;
 
     return {
       orderId: order.id,
@@ -680,11 +775,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       rescheduleCount: order.rescheduleCount,
       canReschedule: !blocker,
       reason: blocker?.message ?? null,
-      options: allowedWindows(original).map((w) => ({
+      options: options.map((w) => ({
         ...presentWindow(w),
         isCurrent: w.start.getTime() === current.start.getTime(),
         isOriginal: w.start.getTime() === original.start.getTime(),
-        available: !blocker && w.start.getTime() > now.getTime(),
+        full: isFull(w),
+        available: !blocker && w.start.getTime() > now.getTime() && !isFull(w),
       })),
     };
   }
@@ -703,7 +799,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     if (blocker) throw new ConflictException(blocker);
 
     const wanted = new Date(windowStart);
-    const allowed = allowedWindows(original);
+    const { rules, capacity } = await this.windowRules();
+    const allowed = allowedWindows(original, rules);
     const target = allowed.find((w) => w.start.getTime() === wanted.getTime());
     if (!target) {
       throw new BadRequestException({
@@ -723,21 +820,30 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       return this.getDeliveryWindows(orderId, customerId);
     }
 
-    // Only if nobody changed it since we read it (a double tap, two phones).
-    const moved = await this.prisma.order.updateMany({
-      where: {
-        id: order.id,
-        customerId,
-        deliveryWindowStart: current.start,
-        status: { in: RESCHEDULABLE_ORDER_STATUSES },
-      },
-      data: {
-        deliveryWindowStart: target.start,
-        deliveryWindowEnd: target.end,
-        rescheduledAt: now,
-        rescheduleCount: { increment: 1 },
-      },
-    });
+    // Only if nobody changed it since we read it (a double tap, two phones),
+    // and, with a window limit, only if the new window still has room.
+    const move = (db: Prisma.TransactionClient | PrismaService) =>
+      db.order.updateMany({
+        where: {
+          id: order.id,
+          customerId,
+          deliveryWindowStart: current.start,
+          status: { in: RESCHEDULABLE_ORDER_STATUSES },
+        },
+        data: {
+          deliveryWindowStart: target.start,
+          deliveryWindowEnd: target.end,
+          rescheduledAt: now,
+          rescheduleCount: { increment: 1 },
+        },
+      });
+    const moved =
+      capacity > 0
+        ? await this.prisma.$transaction(async (tx) => {
+            await this.assertRoomInWindow(tx, target.start, capacity, order.id);
+            return move(tx);
+          })
+        : await move(this.prisma);
     if (moved.count !== 1) {
       throw new ConflictException({
         message: 'This order just changed. Refresh and try again.',

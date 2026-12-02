@@ -392,9 +392,9 @@ describe('OrdersService marketplace: the customer picks the delivery window', ()
     return s;
   }
 
-  it('lists six windows from the earliest one', () => {
+  it('lists six windows from the earliest one', async () => {
     const { svc } = marketSetup('2026-12-02T10:30:00Z');
-    const { windows } = svc.getCheckoutWindows();
+    const { windows } = await svc.getCheckoutWindows();
     expect(windows).toHaveLength(6);
     expect(windows[0]).toMatchObject({ slot: 'AFTERNOON', start: '2026-12-02T16:00:00.000Z' });
   });
