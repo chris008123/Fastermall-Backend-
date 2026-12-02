@@ -201,6 +201,8 @@ December 2026 release:
 13. **Laundry vendor commission**: set `commissionRate` on the vendor (only one for now). Statements and payouts are under `/admin/laundry/vendors/:id/statement` and `/payouts`.
 14. **Partner documents gate** (`partnerDocumentsRequired`): it can now be switched on from Settings (before, the request was refused).
 15. **Food photos**: upload vendor and dish photos (`POST /food/vendors/:id/image`, `/food/menu-items/:id/image`).
+16. **Delivery days and limits**: set `marketplaceClosedWeekdays` (e.g. `[0]` for Sundays), holidays in `marketplaceClosedDates`, and `marketplaceWindowCapacity` (0 = no limit). Closing a day doesn't move orders already booked on it.
+17. **Laundry commission**: leave `commissionRate` empty on Fastermall Laundry (it is Fastermall's own service).
 
 ---
 
