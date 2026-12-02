@@ -397,6 +397,8 @@ model Delivery {
   deliveryCodeUsed        Boolean                 @default(false)
   verifiedAt              DateTime?
   deliveryCodeEncrypted   String?
+  // Why the partner (or admin) marked it FAILED, when they said.
+  failureReason           String?
   laundryOrder            LaundryOrder?           @relation(fields: [laundryOrderId], references: [id])
   order                   Order?                  @relation(fields: [orderId], references: [id])
   partner                 DeliveryPartnerProfile? @relation(fields: [partnerId], references: [id])
