@@ -193,10 +193,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   @OnEvent('payment.refunded')
-  async onPaymentRefunded(payment: { orderId?: string | null; laundryOrderId?: string | null; method?: string }) {
+  async onPaymentRefunded(payment: {
+    orderId?: string | null;
+    laundryOrderId?: string | null;
+    balanceOrderId?: string | null;
+    method?: string;
+  }) {
     let customerId: string | undefined;
-    if (payment.orderId) {
-      customerId = (await this.prisma.order.findUnique({ where: { id: payment.orderId } }))?.customerId;
+    const orderId = payment.orderId ?? payment.balanceOrderId;
+    if (orderId) {
+      customerId = (await this.prisma.order.findUnique({ where: { id: orderId } }))?.customerId;
     } else if (payment.laundryOrderId) {
       customerId = (await this.prisma.laundryOrder.findUnique({ where: { id: payment.laundryOrderId } }))?.customerId;
     }
@@ -208,7 +214,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           ? 'Your cash payment has been refunded.'
           : 'Your payment has been refunded. It can take a few days to reach your account.',
       type: 'PAYMENT_REFUNDED',
-      data: { orderId: payment.orderId ?? undefined, laundryOrderId: payment.laundryOrderId ?? undefined },
+      data: { orderId: orderId ?? undefined, laundryOrderId: payment.laundryOrderId ?? undefined },
       channelId: CHANNELS.orders,
     });
   }
@@ -237,7 +243,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   @OnEvent('payment.successful')
-  async onPaymentSuccessful(payment: { orderId?: string; laundryOrderId?: string }) {
+  async onPaymentSuccessful(payment: { orderId?: string; laundryOrderId?: string; balanceOrderId?: string | null }) {
+    // The items of a marketplace commitment order, paid on delivery.
+    if (payment.balanceOrderId) {
+      const order = await this.prisma.order.findUnique({ where: { id: payment.balanceOrderId } });
+      if (!order) return;
+      await this.notifyCustomer(order.customerId, {
+        title: 'Payment received',
+        body: `Thanks! Your items for order ${shortRef(order.id)} are paid for.`,
+        type: 'PAYMENT_SUCCESSFUL',
+        data: { orderId: order.id, purpose: 'BALANCE' },
+        channelId: CHANNELS.orders,
+      });
+      return;
+    }
     // Payment doesn't carry customerId directly — look it up via the order
     let customerId: string | undefined;
     let placedAt: Date | undefined;

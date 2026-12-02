@@ -24,7 +24,11 @@ const cashOutTotal = (sum: { amountPesewas: number | null; feePesewas: number | 
 // can't be cancelled, so only orders are checked.
 const NEEDS_REFUND: Prisma.PaymentWhereInput = {
   status: 'SUCCESSFUL',
-  order: { is: { status: 'CANCELLED' } },
+  OR: [
+    { order: { is: { status: 'CANCELLED' } } },
+    // Items of a marketplace commitment order, paid on delivery.
+    { balanceOrder: { is: { status: 'CANCELLED' } } },
+  ],
 };
 
 const DEFAULT_PAGE_SIZE = 20;
