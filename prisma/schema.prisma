@@ -200,6 +200,9 @@ model Product {
   // Usual days from accepting a quote to delivery, shown in the app.
   preOrderLeadDays Int?
   preOrders        PreOrderRequest[]
+  // Weight class, set by an admin. Decides the marketplace delivery
+  // (commitment) fee: the order pays the fee of its heaviest item, once.
+  massClass        MassClass          @default(NORMAL)
 
   @@map("products")
 }
@@ -285,10 +288,21 @@ model Order {
   originalWindowStart DateTime?
   rescheduledAt       DateTime?
   rescheduleCount     Int         @default(0)
+  // Marketplace commitment: the customer pays the delivery fee online at
+  // checkout (`payment`) and this amount, the items, on delivery
+  // (`balancePayment`). 0 when everything is paid up front.
+  amountDueOnDelivery Decimal     @default(0) @db.Decimal(10, 2)
+  balancePayment      Payment?    @relation("BalancePayment")
 
   @@unique([customerId, idempotencyKey])
   @@index([deliveryWindowStart])
   @@map("orders")
+}
+
+enum MassClass {
+  NORMAL
+  MEDIUM
+  HEAVY
 }
 
 model OrderItem {
@@ -570,6 +584,10 @@ model Payment {
   createdAt      DateTime      @default(now())
   laundryOrder   LaundryOrder? @relation(fields: [laundryOrderId], references: [id])
   order          Order?        @relation(fields: [orderId], references: [id])
+  // Set instead of orderId on the payment for the items of a marketplace
+  // commitment order, made on delivery.
+  balanceOrderId String?       @unique
+  balanceOrder   Order?        @relation("BalancePayment", fields: [balanceOrderId], references: [id])
 
   @@map("payments")
 }
