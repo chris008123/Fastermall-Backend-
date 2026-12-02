@@ -124,7 +124,7 @@ Types: `ID_CARD`, `PROFILE_PHOTO`, `DRIVERS_LICENSE`, `VEHICLE_REGISTRATION`, `I
 
 - `POST /support/tickets` `{subject,message,deliveryId?}`, `GET /support/tickets`, `GET /support/tickets/:id`, `POST /support/tickets/:id/messages` `{body}`.
 - `GET /app/config?app=partner&version=1.4.2` (no sign-in): `updateRequired`, `updateUrl`, `maintenance`, `support.phone/email`, `legal.privacyUrl/termsUrl`. Call it on launch and replace the hard-coded placeholders. Set the values on the host first.
-- Delete account and data export: **not built**. The code was never committed on this branch (`/staff/me/deletion-request` and `/staff/me/data-export` don't exist). Keep the "contact support" fallback.
+- Delete account and data export: **built (Dec 2026)** on the paths the app expects. `GET /staff/me/data-export`; `POST /staff/me/deletion-request { password }` deletes at once (refused while carrying a delivery, with a cash-out pending or a balance left). See `APP_CHANGES.md`.
 
 ---
 
@@ -132,7 +132,7 @@ Types: `ID_CARD`, `PROFILE_PHOTO`, `DRIVERS_LICENSE`, `VEHICLE_REGISTRATION`, `I
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Account deletion, export | Not built (see section 8). |
+| 1 | Account deletion, export | Built (Dec 2026, see section 8). |
 | 2 | Sessions, logout, refresh | Built. |
 | 3 | Login protection, password recovery | Built. Two-factor not built. |
 | 4 | Server-side rules | Built. |
@@ -141,9 +141,9 @@ Types: `ID_CARD`, `PROFILE_PHOTO`, `DRIVERS_LICENSE`, `VEHICLE_REGISTRATION`, `I
 | 7 | Payout destination | Built. |
 | 8 | Wallet, cash-out | Built. Payment to the partner is manual. |
 | 9 | Notifications, push | Built. |
-| 10 | Documents | Built. No virus scanning. |
+| 10 | Documents | Built. Virus-scanned with ClamAV when `CLAMAV_HOST` is set (Dec 2026). |
 | 11 | Support | Built. Real phone and email come from app config. |
-| 12 | Demand map | **Not built.** |
+| 12 | Demand map | Built as a board (Dec 2026): `GET /logistics/demand`, busiest restaurants and busy hours, no map. |
 | 13 | Error format | Built. |
 | 14 | App config | Built. |
 | 15 | Environments, hosting | Not code. Needs a staging API, always-on hosting, HTTPS. |

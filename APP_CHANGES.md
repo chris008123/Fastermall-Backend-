@@ -255,37 +255,30 @@ These responses are new or changed in this release. The message is in the `error
 | Customer | `POST /orders`, `POST /laundry/orders` | 404 | "Address not found" | Refresh saved addresses, ask again |
 | Customer | `POST /orders`, `POST /laundry/orders` | 400 | "Idempotency-Key must be at most 255 characters" | Use a UUID |
 
-## Not built yet: keep the workarounds
+## Workarounds from 2 Nov: where they stand (updated 2 Dec 2026)
 
-These requests are still open on the backend. Keep the app's current behaviour (local data, "not available yet" labels) for each.
+Most of these have since been built. Drop the workaround once the app uses the real route.
 
-| App | Item | What the app keeps doing |
+| App | Item | Status |
 | --- | --- | --- |
-| Customer | Product photos | Bundled `imageUrl` fallback. This is data entry through admin `PATCH /marketplace/products/:id`, not code |
-| Customer | Offers push channel | The announcements switch is stored but has nothing to filter |
-| Partner | R1b failure reason | Send `FAILED` without `reason` |
-| Partner | R3 pay per delivery | Pay is still a flat GH₵ 15, not `order.deliveryFee`; decision pending |
-| Partner | R4 `vendorPayoutAmount`, reimbursements, customer ratings | Local values |
-| Partner | R5 / 11 support tickets for staff | Mocked support chat |
-| Partner | 1 account deletion and data export | Email support |
-| Partner | 2–3 logout, refresh tokens, password reset and change | Delete the token locally on logout |
-| Partner | 5 Idempotency-Key on claim, status, cash-out | No automatic retries |
-| Partner | 6 `PAY_VENDOR` status, `?status=` filter, pagination | Stages kept on the phone |
-| Partner | 7–8 payout destination, wallet ledger, cash-out | Local mock data |
-| Partner | 9 mark unread, delete, notification preferences | Phone-only unread state |
-| Partner | 10 document upload | Local mock data |
-| Partner | 13–14 error codes, `X-Request-Id`, `GET /app/config` | Hard-coded config |
-| Partner | 16 / 21 saved online state, `lastSeenAt`, auto-offline | Current toggle |
-| Partner | 18 preferences on the account | Phone-only, marked "not active yet" |
-| Partner | 19 partner location for matching | Per-job location only (see Partner app) |
-| Partner | 20 profile edits | Phone-only |
-
-Two partner items already work and can be used now:
-
-- **Mark all read:** `PATCH /notifications/read-all` also works with a staff token. It can replace the one-request-per-notification loop.
-- **Stage history:** each delivery from `GET /logistics/me/deliveries` and from the status route carries `statusEvents: [{ status, createdAt }]`, oldest first. The timeline can show when each step happened.
-
----
+| Customer | Product photos | **Built** (Product images, 2.2) |
+| Customer | Offers push channel | **Built**: promotion announcements respect the phone's announcements switch |
+| Partner | R1b failure reason | **Built** (Dec 2026): send `{ status: "FAILED", reason }` |
+| Partner | R3 pay per delivery | **Decided**: a flat amount the admin sets (`partnerEarningPerDelivery`, default GH₵ 15) |
+| Partner | R4 `vendorPayoutAmount`, reimbursements, customer ratings | Not built: keep local values |
+| Partner | R5 / 11 support tickets for staff | **Built** (see `PARTNER_APP_INTEGRATION.md`) |
+| Partner | 1 account deletion and data export | **Built** (Dec 2026) |
+| Partner | 2–3 logout, refresh tokens, password reset and change | **Built** |
+| Partner | 5 Idempotency-Key on claim, status, cash-out | **Built** |
+| Partner | 6 `PAY_VENDOR` status, `?status=` filter, pagination | **Built** |
+| Partner | 7–8 payout destination, wallet ledger, cash-out | **Built** |
+| Partner | 9 mark unread, delete, notification preferences | **Built** |
+| Partner | 10 document upload | **Built**, virus-scanned when ClamAV is set up (Dec 2026) |
+| Partner | 12 demand map | **Built as a board** (Dec 2026): `GET /logistics/demand` |
+| Partner | 13–14 error codes, `X-Request-Id`, `GET /app/config` | **Built** |
+| Partner | 16 / 21 saved online state, `lastSeenAt`, auto-offline | **Built** (auto-offline off by default) |
+| Partner | 18 preferences on the account | **Built**; only notification settings are acted on |
+| Partner | 19 partner location for matching | Removed with live location (2.6) |
 
 # November 2026 backend changes
 
@@ -603,7 +596,7 @@ Admin console:
 
 Needs migration `20261111060000_laundry_multivendor`. It creates the vendor **Fastermall Laundry** (`id: "fastermall-laundry"`, approved) and moves every existing catalog item and laundry order onto it. Laundry staff with no vendor count as Fastermall Laundry's. Nothing changes for current customers. Fastermall still runs every pickup and delivery.
 
-**Not built yet:** commission and vendor payouts. `commissionRate` is stored but nothing is calculated or paid.
+Commission and vendor payouts: built in Dec 2026 (see *December 2026 backend changes*).
 
 Customer app (signed in, like the rest of `/laundry`):
 
@@ -790,3 +783,79 @@ Every part is optional. Play the entrance, then the effect, with the loop runnin
 - **Preview:** `GET /admin/promotions/:id/preview` returns `{ status, promotion }`, where `promotion` is exactly what the app will get, even while it is scheduled or inactive. Render it with the same component as the app.
 - **Results:** admin promotion rows now include `viewCount`, `clickCount`, `dismissCount` and `clickRate` (clicks per view, 0–1, `null` before any view). Only events sent while the promotion is live are counted. The counts aren't tied to logins, so treat them as a guide rather than exact figures.
 - Deleting a promotion also deletes its Lottie file.
+
+---
+
+# December 2026 backend changes (2 Dec 2026)
+
+Needs the six migrations dated `20261202…` (see `DEPLOYMENT.md` section 3). As before, release the backend first: new fields sent to the old API are refused with a 400.
+
+## Riders only see paid food jobs
+
+A food order's delivery is no longer offered the moment the order is placed. Riders are alerted (`DELIVERY_AVAILABLE`) only once the payment succeeds, and unpaid jobs are left out of `GET /logistics/deliveries/unassigned`.
+
+- **Partner app:** claiming an unpaid job now answers **409 `ORDER_NOT_PAID`** (it can only happen with a stale list). Treat it like `JOB_ALREADY_TAKEN`: refresh the list.
+- **Admin console:** the same applies to marketplace and laundry jobs.
+
+## Failed deliveries can carry a reason (R1b)
+
+`PATCH /logistics/deliveries/:id/status` accepts `{ "status": "FAILED", "reason": "Customer not answering" }` (optional, up to 500 characters). The reason is stored as `failureReason` on the delivery. Sending `reason` with any other status is a 400 `REASON_ONLY_FOR_FAILED`. Every admin gets a `DELIVERY_FAILED` notification with the reason.
+
+## Marketplace: the customer picks the delivery window
+
+- `GET /orders/delivery-windows` → `{ windows: [{ slot, start, end, label }] }`: the earliest window and the five after it (morning 10–12, afternoon 4–6, three days).
+- `POST /orders` takes `deliveryWindowStart` (one of those `start` values). Anything else is **400 `WINDOW_NOT_AVAILABLE`** with the current `windows` in the error, so the app can ask again. Without it the earliest window is used, as before. Rescheduling is unchanged.
+
+## Marketplace commitment (off until an admin turns it on)
+
+When `marketplaceCommitmentEnabled` is on, a marketplace order is paid in two parts:
+
+1. **At checkout, online:** only the delivery fee, the commitment. It is the fee of the heaviest item's weight class, charged once per order, less the seasonal discount (defaults NORMAL 15, MEDIUM 30, HEAVY 50 GHS). `POST /payments/initialize` (unchanged) charges just this.
+2. **On delivery, Mobile Money:** the items. `POST /payments/initialize` with `{ orderId, method: "MOBILE_MONEY", purpose: "BALANCE" }` returns a checkout URL for `amountDueOnDelivery`; verify it like any payment.
+
+What the apps see:
+
+- `GET /settings` → `marketplaceCommitment: { enabled, fees: { NORMAL, MEDIUM, HEAVY }, discountPercent, payOnDeliveryMethods: ["MOBILE_MONEY"] }`. Products have `massClass`.
+- Orders have `amountDueOnDelivery` (0 for normal orders) and `balancePayment` (null until started). Pay now = `totalAmount − amountDueOnDelivery`.
+- Balance errors: `BALANCE_METHOD_NOT_ACCEPTED` (only MoMo), `COMMITMENT_NOT_PAID` (409, pay the fee first), `NO_BALANCE_DUE`, `ORDER_CLOSED`.
+- **Admin console:** marking such an order delivered, from the delivery or with `PATCH /orders/:id/status`, is **409 `BALANCE_NOT_PAID`** until the items are paid. Set each product's `massClass` (`NORMAL`, `MEDIUM`, `HEAVY`) on create/edit. New settings: `marketplaceCommitmentEnabled`, `commitmentFeeNormal`, `commitmentFeeMedium`, `commitmentFeeHeavy`, `commitmentDiscountPercent`.
+- If the customer cancels, the fee is refunded as before, and the items too if they were already paid.
+
+Ship the customer app's balance payment **before** an admin turns this on.
+
+## Laundry: collected and returned 5–8 PM
+
+- The server sets the times: an order placed before the cut-off (admin setting `laundryPickupCutoffHour`, default 17:00) is collected 5–8 PM that evening, otherwise the next evening, and comes back 5–8 PM the evening after collection. `pickupAt`/`deliverAt` sent by the app are ignored.
+- Laundry orders now carry `pickupWindow` and `returnWindow` (`{ start, end, label }`, e.g. "Wed 2 Dec, 5:00 PM – 8:00 PM"). Show those instead of a time picker. `GET /settings` → `laundryHours: { start: "17:00", end: "20:00", sameDayCutoff: "17:00" }` for the checkout text.
+- **Unpaid laundry orders expire** like other orders: 30 minutes with no payment started, 24 hours with one started. Status `CANCELLED` (new) and the customer is told. Paying a cancelled order is **409 `ORDER_CANCELLED`** (also for marketplace and food).
+- **Laundry staff / console:** `GET /laundry/staff/orders?date=YYYY-MM-DD` is that evening's run sheet; each order has `runSheet: "COLLECT"` or `"RETURN"`. Staff can't set `CANCELLED`, and a cancelled order can't be moved on (409 `LAUNDRY_ORDER_CANCELLED`).
+
+## Laundry vendor commission and payouts (admin console)
+
+Each new laundry order keeps the vendor's `commissionRate` at the time and its split (`commissionAmount`, `vendorEarning`) on the washing price only; the pickup fee stays with Fastermall. Customers never see these fields.
+
+- `GET /admin/laundry/vendors/:id/statement?from=YYYY-MM-DD&to=YYYY-MM-DD` → `completedOrders, washingTotal, commission, vendorEarnings` for the period and `allTime: { vendorEarnings, paidOut, owed }`. Completed, unrefunded orders count.
+- `GET /admin/laundry/vendors/:id/payouts`, `POST /admin/laundry/vendors/:id/payouts { amount, method?, reference?, note? }` (send an `Idempotency-Key`). More than is owed is 400 `MORE_THAN_OWED`.
+
+## Partner account deletion and data export
+
+- `GET /staff/me/data-export`: everything stored about the partner as JSON (account, profile with the payout number masked, application, deliveries, earnings, cash-outs, payouts, documents, tickets, notifications).
+- `POST /staff/me/deletion-request { password }`: deletes the account at once and signs out everywhere. Personal details, documents (files too), devices and notifications are wiped; deliveries and money records stay. Refused with 409 `DELIVERIES_IN_PROGRESS`, `CASH_OUT_PENDING` or `BALANCE_REMAINING` (cash out first). A wrong password is 400 `INVALID_CURRENT_PASSWORD`. Admins can't reactivate a deleted account.
+
+## Demand board for partners
+
+`GET /logistics/demand` (partners and admins) → `{ generatedAt, openJobs, ordersLastHour, busiestVendors: [{ vendorId, name, location, imageUrl, ordersLastHour, waitingJobs }], busyHours: [{ hour, averageOrders }] }`. The busiest restaurants are listed first, then the average food orders for each hour of the day over the last four weeks (Ghana time). There is no map: restaurants have no coordinates and live location was removed. Refresh at most once a minute (the server caches it).
+
+## Partner documents are virus-scanned
+
+With ClamAV set up on the server, `POST /logistics/me/documents/:id/complete` scans the file. Two new answers: **422 `FILE_INFECTED`**, where the file was deleted and the partner should upload a fresh photo; and **503 `SCAN_UNAVAILABLE`**, where the document stays uploading and the app should call complete again in a minute.
+
+## Photos for food vendors and menu items, and cropping
+
+- `POST /food/vendors/:id/image` and `POST /food/menu-items/:id/image` (admin, or the vendor's own account): multipart field `image`. `DELETE` on the same paths removes it. Vendors and menu items now have `imageUrl` and `thumbnailUrl` (400 px, use it in lists).
+- Cropping: send `cropX`, `cropY`, `cropWidth`, `cropHeight` (whole pixels of the picture as seen) with the upload, on food photos and on a single product photo (`POST /marketplace/products/:id/images`). A bad box is 400 `INVALID_CROP`.
+
+## Settings fix
+
+`PATCH /admin/settings` now accepts `partnerDocumentsRequired` (before, it was refused with a 400, so the documents gate couldn't be switched on from the console).
+
