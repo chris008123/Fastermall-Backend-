@@ -21,4 +21,9 @@ export class UpdateSettingsDto {
   // An empty string removes it.
   @IsOptional() @IsString() @MaxLength(30)
   whatsappContactNumber?: string;
+
+  // Gate partners on approved documents. Was missing here, so the strict
+  // validation refused it and admins couldn't switch it on.
+  @IsOptional() @IsBoolean()
+  partnerDocumentsRequired?: boolean;
 }
