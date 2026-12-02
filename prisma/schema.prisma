@@ -735,6 +735,8 @@ enum LaundryStatus {
   READY_FOR_DELIVERY
   OUT_FOR_DELIVERY
   COMPLETED
+  // Not paid in time (set by the unpaid-order sweep, never by staff).
+  CANCELLED
 }
 
 enum DeliveryStatus {
