@@ -363,14 +363,22 @@ model LaundryOrder {
   payment  Payment?
   delivery Delivery?
 
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
   // Hostel / room / landmark the rider collects the bag from.
-  addressLabel   String?
-  idempotencyKey String?
+  addressLabel     String?
+  idempotencyKey   String?
   // The laundry vendor doing the washing. Fastermall runs the delivery.
-  vendorId       String?
-  vendor         LaundryVendor? @relation(fields: [vendorId], references: [id])
+  vendorId         String?
+  vendor           LaundryVendor? @relation(fields: [vendorId], references: [id])
+  // Settlement with the vendor, worked out when the order is placed from the
+  // vendor's commissionRate at that moment, on the washing (laundryTotal)
+  // only: the pickup fee stays with Fastermall. Counted once COMPLETED.
+  // Null on orders placed before Dec 2026 (worked out from the vendor's
+  // current rate in the statement).
+  commissionRate   Decimal?       @db.Decimal(5, 2)
+  commissionAmount Decimal?       @db.Decimal(10, 2)
+  vendorEarning    Decimal?       @db.Decimal(10, 2)
 
   @@unique([customerId, idempotencyKey])
   @@index([vendorId, createdAt])
@@ -1078,7 +1086,8 @@ model LaundryVendor {
   // Average of reviews (1-5), null until the first review.
   rating         Float?
   reviewCount    Int                   @default(0)
-  // Fastermall's share, percent. Stored only: settlement rules are pending.
+  // Fastermall's share of the washing price, percent (null = 0). Each order
+  // keeps the rate it was placed with.
   commissionRate Decimal?              @db.Decimal(5, 2)
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
@@ -1086,9 +1095,27 @@ model LaundryVendor {
   orders         LaundryOrder[]
   staff          StaffUser[]
   reviews        LaundryVendorReview[]
+  payouts        LaundryVendorPayout[]
 
   @@index([status, rating])
   @@map("laundry_vendors")
+}
+
+// Money an admin sent to a laundry vendor for completed orders. A vendor's
+// balance = its share of completed orders - these payouts.
+model LaundryVendorPayout {
+  id          String        @id @default(uuid())
+  vendorId    String
+  amount      Decimal       @db.Decimal(10, 2)
+  method      String        @default("MOBILE_MONEY")
+  reference   String?
+  note        String?
+  createdById String
+  createdAt   DateTime      @default(now())
+  vendor      LaundryVendor @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId, createdAt])
+  @@map("laundry_vendor_payouts")
 }
 
 // One review per customer per laundry vendor, after a completed order with
