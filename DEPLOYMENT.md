@@ -131,6 +131,13 @@ December 2026 release (2 Dec), also additive:
 | `20261202150000_staff_account_deletion` | `staff_users.deletedAt` (nullable). Staff lookups select it, so run the migration **before** starting the new code or staff login fails |
 | `20261202170000_food_images` | Photo path and thumbnail columns on food vendors and menu items (nullable) |
 
+3 Dec 2026, also additive:
+
+| Migration | Adds |
+| --- | --- |
+| `20261203090000_commitment_fee_forfeited` | `orders.feeForfeited` (default false) |
+| `20261203100000_partner_deletion_requests` | `staff_users.deletionRequestedAt`, `deletionScheduledFor` (nullable), `deletionForfeitsBalance` (default false). Staff lookups select them: migrate **before** starting the new code |
+
 These were checked against `prisma migrate diff` (old schema → new schema) but not run on a real database: try them on a copy first (section 1).
 
 Check afterwards: `npx prisma migrate status` should say *Database schema is up to date*.
