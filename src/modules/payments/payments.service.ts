@@ -38,8 +38,9 @@ export function upfrontAmount(order: { totalAmount: any; amountDueOnDelivery?: a
   return (Math.round(Number(order.totalAmount) * 100) - Math.round(Number(order.amountDueOnDelivery ?? 0) * 100)) / 100;
 }
 
-// Methods accepted for the balance paid on delivery. Cash may be added later.
-export const BALANCE_PAYMENT_METHODS = ['MOBILE_MONEY'] as const;
+// Methods accepted for the items paid on delivery: Mobile Money or card,
+// both through Paystack (decided 3 Dec 2026). No cash.
+export const BALANCE_PAYMENT_METHODS = ['MOBILE_MONEY', 'CARD'] as const;
 
 // Order statuses in which the items can no longer be paid for.
 const BALANCE_CLOSED = ['CANCELLED', 'REFUNDED', 'DELIVERED'];
@@ -287,13 +288,13 @@ export class PaymentsService {
   /**
    * The payment for a marketplace commitment order's items, paid on
    * delivery. Allowed once the delivery fee (commitment) is paid and until
-   * the order is delivered or cancelled. Mobile Money only for now.
+   * the order is delivered or cancelled. Mobile Money or card, via Paystack.
    */
   private async balancePaymentFor(userId: string, dto: InitializePaymentDto): Promise<PaymentRow> {
     if (!dto.orderId) throw new BadRequestException('A balance payment needs an orderId');
     if (!(BALANCE_PAYMENT_METHODS as readonly string[]).includes(dto.method)) {
       throw new BadRequestException({
-        message: 'Items paid on delivery can only be paid by Mobile Money for now.',
+        message: 'Pay for your items by Mobile Money or card.',
         code: 'BALANCE_METHOD_NOT_ACCEPTED',
       });
     }

@@ -164,7 +164,7 @@ describe('SettingsController', () => {
         enabled: false,
         fees: { NORMAL: 15, MEDIUM: 30, HEAVY: 50 },
         discountPercent: 0,
-        payOnDeliveryMethods: ['MOBILE_MONEY'],
+        payOnDeliveryMethods: ['MOBILE_MONEY', 'CARD'],
       },
       marketplaceDeliveryDays: { closedWeekdays: [], closedDates: [] },
     });

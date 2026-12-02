@@ -46,7 +46,7 @@ export class SettingsController {
         enabled: s.marketplaceCommitmentEnabled,
         fees: commitmentFeeTable(s),
         discountPercent: s.commitmentDiscountPercent,
-        payOnDeliveryMethods: ['MOBILE_MONEY'],
+        payOnDeliveryMethods: ['MOBILE_MONEY', 'CARD'],
       },
       // Days with no marketplace deliveries: weekdays (0 = Sunday) and
       // upcoming closed dates. The windows offered at checkout already skip them.

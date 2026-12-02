@@ -58,9 +58,10 @@ describe('PaymentsService: balance paid on delivery', () => {
     expect(res.amount).toBe(3340);
   });
 
-  it('is Mobile Money only for now', async () => {
-    const { svc } = setup(commitmentOrder());
-    await expect(svc.initialize('u1', balance('CARD'))).rejects.toBeInstanceOf(BadRequestException);
+  it('can be paid by card too, through Paystack', async () => {
+    const { svc, provider } = setup(commitmentOrder());
+    await svc.initialize('u1', balance('CARD'));
+    expect(provider.initialize.mock.calls[0][0]).toMatchObject({ amount: 3340, channels: ['card'] });
   });
 
   it('needs the commitment (delivery fee) paid first', async () => {
