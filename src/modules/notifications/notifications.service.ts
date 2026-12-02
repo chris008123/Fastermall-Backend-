@@ -429,6 +429,21 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     else if (event.userId) await this.notifyCustomer(event.userId, input);
   }
 
+  // A partner asked to delete their account: admins see it before the 48
+  // hours are up, with any money they agreed to give up.
+  @OnEvent('partner.deletion.requested')
+  async onPartnerDeletionRequested(event: { staffUserId: string; fullName: string; scheduledFor: string; balancePesewas: number }) {
+    const lost = event.balancePesewas > 0 ? ` They agreed to give up GH₵ ${(event.balancePesewas / 100).toFixed(2)} still owed.` : '';
+    await this.safely(() =>
+      this.broadcast(
+        'ADMIN',
+        'Partner account deletion requested',
+        `${event.fullName} asked to delete their account. It will be deleted on ${new Date(event.scheduledFor).toUTCString().slice(0, 22)} unless they cancel.${lost}`,
+        { type: 'PARTNER_DELETION_REQUESTED', data: { staffUserId: event.staffUserId } },
+      ),
+    );
+  }
+
   // A partner (or admin) gave up on a delivery. The order is left as it is,
   // so every admin is told to cancel, refund or send it out again.
   @OnEvent('delivery.failed')
