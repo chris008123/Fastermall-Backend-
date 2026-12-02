@@ -53,6 +53,16 @@ export interface PlatformSettings {
   commitmentFeeHeavy: number;
   /** Seasonal discount on the commitment fee, 0–100 %. */
   commitmentDiscountPercent: number;
+  /**
+   * Most marketplace orders one delivery window can take (each morning and
+   * each afternoon window counts on its own). 0 = no limit. A full window is
+   * no longer offered at checkout or for rescheduling.
+   */
+  marketplaceWindowCapacity: number;
+  /** Weekdays with no marketplace deliveries: 0 = Sunday ... 6 = Saturday. */
+  marketplaceClosedWeekdays: number[];
+  /** Single days with no marketplace deliveries (holidays), "YYYY-MM-DD". */
+  marketplaceClosedDates: string[];
 }
 
 export type SettingKey = keyof PlatformSettings;
@@ -107,11 +117,34 @@ const RULES: Record<SettingKey, Rule> = {
     typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6
       ? null
       : 'must be a percentage from 0 to 100 with at most 2 decimals',
+  marketplaceWindowCapacity: (v) =>
+    Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000 ? null : 'must be a whole number from 0 (no limit) to 10000',
+  marketplaceClosedWeekdays: (v) =>
+    Array.isArray(v) && v.length < 7 && v.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+      ? null
+      : 'must be a list of weekdays from 0 (Sunday) to 6 (Saturday), leaving at least one day open',
+  marketplaceClosedDates: (v) =>
+    Array.isArray(v) && v.length <= 200 && v.every((d) => typeof d === 'string' && isCalendarDate(d))
+      ? null
+      : 'must be a list of at most 200 dates written YYYY-MM-DD',
 };
+
+/** A real calendar day written YYYY-MM-DD (so 2026-02-30 is refused). */
+function isCalendarDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+// Sorted, without repeats, so the stored list is tidy whatever order it came in.
+const uniqueSorted = (v: unknown) =>
+  Array.isArray(v) ? [...new Set(v)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) : v;
 
 // Applied to incoming values before the rules run.
 const NORMALIZE: Partial<Record<SettingKey, (v: unknown) => unknown>> = {
   whatsappContactNumber: normalizeWhatsAppNumber,
+  marketplaceClosedWeekdays: uniqueSorted,
+  marketplaceClosedDates: uniqueSorted,
 };
 export const SETTING_KEYS = Object.keys(RULES) as SettingKey[];
 
@@ -140,6 +173,9 @@ export class SettingsService {
       commitmentFeeMedium: 30,
       commitmentFeeHeavy: 50,
       commitmentDiscountPercent: 0,
+      marketplaceWindowCapacity: 0,
+      marketplaceClosedWeekdays: [],
+      marketplaceClosedDates: [],
     };
   }
 

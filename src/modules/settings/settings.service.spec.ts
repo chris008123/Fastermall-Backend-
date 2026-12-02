@@ -33,6 +33,9 @@ describe('SettingsService', () => {
       commitmentFeeMedium: 30,
       commitmentFeeHeavy: 50,
       commitmentDiscountPercent: 0,
+      marketplaceWindowCapacity: 0,
+      marketplaceClosedWeekdays: [],
+      marketplaceClosedDates: [],
     });
   });
 
@@ -163,6 +166,38 @@ describe('SettingsController', () => {
         discountPercent: 0,
         payOnDeliveryMethods: ['MOBILE_MONEY'],
       },
+      marketplaceDeliveryDays: { closedWeekdays: [], closedDates: [] },
+    });
+  });
+
+  it('delivery days: tidies the lists and refuses bad values', async () => {
+    const { svc, prisma } = setup();
+    await svc.update({ marketplaceClosedWeekdays: [0, 6, 0], marketplaceClosedDates: ['2026-12-26', '2026-12-25'] }, 'a1');
+    const saved = prisma.platformSetting.upsert.mock.calls.map((c: any) => [c[0].where.key, c[0].create.value]);
+    expect(saved).toEqual([
+      ['marketplaceClosedWeekdays', [0, 6]],
+      ['marketplaceClosedDates', ['2026-12-25', '2026-12-26']],
+    ]);
+    for (const bad of [
+      { marketplaceClosedWeekdays: [7] },
+      { marketplaceClosedWeekdays: [0, 1, 2, 3, 4, 5, 6] }, // every day closed
+      { marketplaceClosedDates: ['2026-02-30'] },
+      { marketplaceClosedDates: ['25/12/2026'] },
+      { marketplaceWindowCapacity: -1 },
+      { marketplaceWindowCapacity: 2.5 },
+    ]) {
+      await expect(svc.update(bad, 'a1')).rejects.toThrow();
+    }
+  });
+
+  it('public settings list only upcoming closed dates', async () => {
+    const { svc } = setup([
+      { key: 'marketplaceClosedWeekdays', value: [0] },
+      { key: 'marketplaceClosedDates', value: ['2020-01-01', '2999-12-25'] },
+    ]);
+    expect((await new SettingsController(svc).publicSettings()).marketplaceDeliveryDays).toEqual({
+      closedWeekdays: [0],
+      closedDates: ['2999-12-25'],
     });
   });
 

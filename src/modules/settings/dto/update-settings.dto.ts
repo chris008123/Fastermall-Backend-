@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, Matches, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 // Any subset of the settings. SettingsService validates again (2 decimals).
 export class UpdateSettingsDto {
@@ -48,4 +48,16 @@ export class UpdateSettingsDto {
   // Seasonal discount on the commitment fee.
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100)
   commitmentDiscountPercent?: number;
+
+  // Marketplace delivery windows: most orders per window (0 = no limit),
+  // weekdays closed every week (0 = Sunday ... 6 = Saturday) and closed
+  // dates (holidays). The service checks them again.
+  @IsOptional() @IsInt() @Min(0) @Max(10_000)
+  marketplaceWindowCapacity?: number;
+
+  @IsOptional() @IsArray() @ArrayMaxSize(6) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
+  marketplaceClosedWeekdays?: number[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @Matches(/^\d{4}-\d{2}-\d{2}$/, { each: true })
+  marketplaceClosedDates?: string[];
 }

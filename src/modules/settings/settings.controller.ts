@@ -48,6 +48,12 @@ export class SettingsController {
         discountPercent: s.commitmentDiscountPercent,
         payOnDeliveryMethods: ['MOBILE_MONEY'],
       },
+      // Days with no marketplace deliveries: weekdays (0 = Sunday) and
+      // upcoming closed dates. The windows offered at checkout already skip them.
+      marketplaceDeliveryDays: {
+        closedWeekdays: s.marketplaceClosedWeekdays,
+        closedDates: s.marketplaceClosedDates.filter((d) => d >= new Date().toISOString().slice(0, 10)),
+      },
     };
   }
 

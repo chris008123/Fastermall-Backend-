@@ -21,6 +21,9 @@ describe('UpdateSettingsDto', () => {
     commitmentFeeMedium: 30,
     commitmentFeeHeavy: 50,
     commitmentDiscountPercent: 12.5,
+    marketplaceWindowCapacity: 40,
+    marketplaceClosedWeekdays: [0],
+    marketplaceClosedDates: ['2026-12-25'],
   };
 
   it.each(SETTING_KEYS)('accepts %s', async (key) => {
