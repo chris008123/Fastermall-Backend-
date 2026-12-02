@@ -27,6 +27,7 @@ describe('SettingsService', () => {
       maintenanceMessage: expect.any(String),
       whatsappContactNumber: '',
       partnerDocumentsRequired: false,
+      laundryPickupCutoffHour: 17,
     });
   });
 
@@ -150,7 +151,14 @@ describe('SettingsController', () => {
       acceptedPaymentMethods: ['MOBILE_MONEY', 'CARD'],
       whatsappContactNumber: null,
       whatsappUrl: null,
+      laundryHours: { start: '17:00', end: '20:00', sameDayCutoff: '17:00' },
     });
+  });
+
+  it('a stored laundry cut-off of 19 is used; 21 is refused', async () => {
+    const { svc } = setup([{ key: 'laundryPickupCutoffHour', value: 19 }]);
+    expect((await new SettingsController(svc).publicSettings()).laundryHours.sameDayCutoff).toBe('19:00');
+    await expect(svc.update({ laundryPickupCutoffHour: 21 }, 'a1')).rejects.toThrow();
   });
 
   it('public settings give the WhatsApp link once a number is set', async () => {

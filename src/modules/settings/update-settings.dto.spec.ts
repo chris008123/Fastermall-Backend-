@@ -15,6 +15,7 @@ describe('UpdateSettingsDto', () => {
     maintenanceMessage: 'Back soon',
     whatsappContactNumber: '233241234567',
     partnerDocumentsRequired: true,
+    laundryPickupCutoffHour: 17,
   };
 
   it.each(SETTING_KEYS)('accepts %s', async (key) => {

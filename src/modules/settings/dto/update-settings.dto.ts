@@ -1,4 +1,4 @@
-import { IsBoolean, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 // Any subset of the settings. SettingsService validates again (2 decimals).
 export class UpdateSettingsDto {
@@ -26,4 +26,8 @@ export class UpdateSettingsDto {
   // validation refused it and admins couldn't switch it on.
   @IsOptional() @IsBoolean()
   partnerDocumentsRequired?: boolean;
+
+  // Laundry orders placed before this hour are collected the same evening.
+  @IsOptional() @IsInt() @Min(0) @Max(20)
+  laundryPickupCutoffHour?: number;
 }

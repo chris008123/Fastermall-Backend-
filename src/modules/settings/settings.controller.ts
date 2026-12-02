@@ -7,6 +7,9 @@ import { RolesGuard } from '../../shared/guards/roles.guard';
 import { Roles } from '../../shared/decorators/roles.decorator';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { ACCEPTED_PAYMENT_METHODS } from '../payments/payment-methods';
+import { LAUNDRY_WINDOW_END_HOUR, LAUNDRY_WINDOW_START_HOUR } from '../../shared/utils/laundry-windows';
+
+const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 @Controller()
 export class SettingsController {
@@ -27,6 +30,14 @@ export class SettingsController {
       // Both are null until an admin sets the number.
       whatsappContactNumber: s.whatsappContactNumber || null,
       whatsappUrl: whatsappUrl(s.whatsappContactNumber),
+      // Laundry is collected and returned only in this evening window (Ghana
+      // time). Orders placed before sameDayCutoff are collected the same
+      // evening, later ones the next; clothes come back the evening after.
+      laundryHours: {
+        start: hhmm(LAUNDRY_WINDOW_START_HOUR),
+        end: hhmm(LAUNDRY_WINDOW_END_HOUR),
+        sameDayCutoff: hhmm(s.laundryPickupCutoffHour),
+      },
     };
   }
 

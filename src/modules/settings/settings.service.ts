@@ -33,6 +33,12 @@ export interface PlatformSettings {
    * this ships: turn it on once they've uploaded their papers.
    */
   partnerDocumentsRequired: boolean;
+  /**
+   * Laundry is collected and returned 5–8 PM. An order placed before this
+   * hour (Ghana time) is collected the same evening, otherwise the next one.
+   * 0–20; default 17 (5 PM).
+   */
+  laundryPickupCutoffHour: number;
 }
 
 export type SettingKey = keyof PlatformSettings;
@@ -77,6 +83,8 @@ const RULES: Record<SettingKey, Rule> = {
       ? null
       : 'must be a phone number with its country code, e.g. 233241234567 (or empty to remove it)',
   partnerDocumentsRequired: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
+  laundryPickupCutoffHour: (v) =>
+    Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 20 ? null : 'must be a whole hour from 0 to 20',
 };
 
 // Applied to incoming values before the rules run.
@@ -104,6 +112,7 @@ export class SettingsService {
       maintenanceMessage: 'Fastermall is down for maintenance. Please try again shortly.',
       whatsappContactNumber: '',
       partnerDocumentsRequired: false,
+      laundryPickupCutoffHour: 17,
     };
   }
 
