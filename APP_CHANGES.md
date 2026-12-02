@@ -859,3 +859,18 @@ With ClamAV set up on the server, `POST /logistics/me/documents/:id/complete` sc
 
 `PATCH /admin/settings` now accepts `partnerDocumentsRequired` (before, it was refused with a 400, so the documents gate couldn't be switched on from the console).
 
+## Delivery window limits and closed days (2 Dec 2026)
+
+Admins can now cap how many marketplace orders one window takes and close days. No migration (settings only).
+
+- **Admin console** (`PATCH /admin/settings`):
+  - `marketplaceWindowCapacity`: most orders per window, each morning and afternoon counted separately; `0` = no limit, the default.
+  - `marketplaceClosedWeekdays`: e.g. `[0]` to close Sundays (0 = Sunday ... 6 = Saturday; at least one day must stay open).
+  - `marketplaceClosedDates`: e.g. `["2026-12-25", "2027-01-01"]`.
+  - Closing a day does **not** move orders already booked on it; check them with `GET /admin/orders?deliveryDate=YYYY-MM-DD`.
+- **Customer app:**
+  - `GET /orders/delivery-windows` now leaves out closed days and full windows, so just show what it returns. It can be empty when everything is booked; then `POST /orders` answers **409 `NO_WINDOWS_AVAILABLE`**.
+  - If someone takes the last place between listing and paying, `POST /orders` answers **409 `WINDOW_FULL`**. Reload the windows and ask again.
+  - Rescheduling options (`GET /orders/:id/delivery-windows`) skip closed days and have a new `full` flag (and `available: false`). Moving into a full window is 409 `WINDOW_FULL`.
+  - `GET /settings` → `marketplaceDeliveryDays: { closedWeekdays, closedDates }` (upcoming dates only), for a note like "No deliveries on Sundays".
+
