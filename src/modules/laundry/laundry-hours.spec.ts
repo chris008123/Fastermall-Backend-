@@ -65,3 +65,13 @@ describe('LaundryService: 5–8 PM collection and return', () => {
     await expect(svc.staffOrders({ userId: 's1', role: 'ADMIN' }, { date: '2/12/2026' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('laundry settlement is hidden from customers', () => {
+  it('a new order response has no commission fields', async () => {
+    const { svc } = setup('2026-12-02T14:00:00Z');
+    const res: any = await svc.createOrder('c1', order);
+    expect(res).not.toHaveProperty('commissionAmount');
+    expect(res).not.toHaveProperty('vendorEarning');
+    expect(res).not.toHaveProperty('commissionRate');
+  });
+});

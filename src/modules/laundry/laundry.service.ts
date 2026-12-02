@@ -16,6 +16,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { CreateLaundryOrderDto } from './dto/create-laundry-order.dto';
 import { UpdateLaundryStatusDto } from './dto/update-laundry-status.dto';
 import { isUniqueViolation } from '../../shared/utils/idempotency';
+import { laundrySplit } from './settlement';
 import {
   DEFAULT_LAUNDRY_PICKUP_CUTOFF_HOUR,
   eveningOf,
@@ -33,6 +34,20 @@ import {
 export const DEFAULT_LAUNDRY_VENDOR_ID = 'fastermall-laundry';
 
 export type LaundryRequester = { userId: string; role?: string };
+
+// The vendor settlement is between Fastermall and the vendor: customers
+// never see it.
+function forCustomer<T extends object>(order: T) {
+  const { commissionRate, commissionAmount, vendorEarning, ...rest } = order as T & {
+    commissionRate?: unknown;
+    commissionAmount?: unknown;
+    vendorEarning?: unknown;
+  };
+  void commissionRate;
+  void commissionAmount;
+  void vendorEarning;
+  return rest;
+}
 
 // How often the unpaid-laundry sweep runs, and how long a started (but
 // unfinished) online payment is given. Same as marketplace and food orders.
@@ -153,7 +168,7 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     // A retry of a request we already handled gets the original order back.
     if (idempotencyKey) {
       const existing = await this.findByIdempotencyKey(customerId, idempotencyKey);
-      if (existing) return withLaundryWindows(existing);
+      if (existing) return forCustomer(withLaundryWindows(existing));
     }
 
     // Maintenance mode (admin setting) stops new laundry orders.
@@ -199,7 +214,7 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     }
     const vendor = await this.prisma.laundryVendor.findUnique({
       where: { id: vendorId },
-      select: { status: true, isOpen: true, name: true },
+      select: { status: true, isOpen: true, name: true, commissionRate: true },
     });
     if (!vendor || vendor.status !== 'APPROVED') {
       throw new NotFoundException('Laundry vendor not found');
@@ -273,6 +288,8 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
           laundryTotal,
           deliveryFee,
           totalAmount,
+          // The vendor's share, at the rate in force now (see settlement.ts).
+          ...laundrySplit(laundryTotal, vendor.commissionRate == null ? 0 : Number(vendor.commissionRate)),
           items: {
             create: laundryItems,
           },
@@ -289,14 +306,14 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
       // Two retries with the same key arrived together and the other won.
       if (idempotencyKey && isUniqueViolation(error)) {
         const existing = await this.findByIdempotencyKey(customerId, idempotencyKey);
-        if (existing) return withLaundryWindows(existing);
+        if (existing) return forCustomer(withLaundryWindows(existing));
       }
       throw error;
     }
 
     this.events.emit('laundry.created', order);
 
-    return withLaundryWindows(order);
+    return forCustomer(withLaundryWindows(order));
   }
 
   private findByIdempotencyKey(customerId: string, idempotencyKey: string) {
@@ -314,7 +331,7 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
       include: { items: true, vendor: { select: { id: true, name: true, logoUrl: true } } },
       orderBy: { createdAt: 'desc' },
     });
-    return orders.map(withLaundryWindows);
+    return orders.map((o) => forCustomer(withLaundryWindows(o)));
   }
 
   private async getOrThrow(id: string) {
@@ -346,7 +363,8 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
   async findOne(id: string, requester: LaundryRequester) {
     const order = await this.getOrThrow(id);
     await this.assertCanSee(order, requester);
-    return withLaundryWindows(order);
+    const shown = withLaundryWindows(order);
+    return requester.role === 'ADMIN' || requester.role === 'LAUNDRY_STAFF' ? shown : forCustomer(shown);
   }
 
   /**
