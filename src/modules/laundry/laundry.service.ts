@@ -1,4 +1,15 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { LaundryStatus } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../database/prisma.service';
@@ -16,15 +27,91 @@ export const DEFAULT_LAUNDRY_VENDOR_ID = 'fastermall-laundry';
 
 export type LaundryRequester = { userId: string; role?: string };
 
+// How often the unpaid-laundry sweep runs, and how long a started (but
+// unfinished) online payment is given. Same as marketplace and food orders.
+const EXPIRY_SWEEP_MS = 5 * 60 * 1000;
+const STARTED_PAYMENT_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
-export class LaundryService {
+export class LaundryService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(LaundryService.name);
+  private sweepTimer?: NodeJS.Timeout;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
     private readonly addresses: AddressesService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  onModuleInit() {
+    this.sweepTimer = setInterval(() => {
+      this.expireUnpaidOrders().catch((e) =>
+        this.logger.error(`Unpaid-laundry sweep failed: ${(e as Error).message}`),
+      );
+    }, EXPIRY_SWEEP_MS);
+    this.sweepTimer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+  }
+
+  /**
+   * Cancels laundry orders nobody paid for, the same way marketplace and food
+   * orders expire:
+   * - no payment started: after ORDER_PAYMENT_TIMEOUT_MINUTES (default 30)
+   * - an online payment started but never finished: after 24 hours
+   * Only orders still waiting for pickup are touched; paid orders and legacy
+   * cash orders never are. Nothing was collected yet, so there is nothing to
+   * hand back; the customer is told.
+   */
+  async expireUnpaidOrders(now = new Date()): Promise<number> {
+    const idleMinutes = this.config?.get<number>('orders.paymentTimeoutMinutes') ?? 30;
+    const idleCutoff = new Date(now.getTime() - idleMinutes * 60_000);
+    const startedCutoff = new Date(now.getTime() - STARTED_PAYMENT_EXPIRY_MS);
+
+    const stale = await this.prisma.laundryOrder.findMany({
+      where: {
+        status: LaundryStatus.PICKUP_REQUESTED,
+        OR: [
+          {
+            createdAt: { lt: idleCutoff },
+            OR: [
+              { payment: { is: null } },
+              { payment: { is: { reference: null, method: { not: 'CASH' }, status: { not: 'SUCCESSFUL' } } } },
+            ],
+          },
+          {
+            createdAt: { lt: startedCutoff },
+            payment: { is: { method: { not: 'CASH' }, status: { not: 'SUCCESSFUL' } } },
+          },
+        ],
+      },
+      select: { id: true },
+      take: 200,
+    });
+
+    let cancelled = 0;
+    for (const { id } of stale) {
+      // Conditional, so a payment landing at the same moment wins.
+      const flipped = await this.prisma.laundryOrder.updateMany({
+        where: {
+          id,
+          status: LaundryStatus.PICKUP_REQUESTED,
+          OR: [{ payment: { is: null } }, { payment: { is: { status: { not: 'SUCCESSFUL' } } } }],
+        },
+        data: { status: LaundryStatus.CANCELLED },
+      });
+      if (flipped.count !== 1) continue;
+      cancelled++;
+      const order = await this.prisma.laundryOrder.findUnique({ where: { id } });
+      if (order) this.events.emit('laundry.status.updated', order);
+    }
+    if (cancelled > 0) this.logger.log(`Expired ${cancelled} unpaid laundry order(s)`);
+    return cancelled;
+  }
 
   /**
    * One vendor's active services. Without a vendor id: Fastermall Laundry,
@@ -263,6 +350,12 @@ export class LaundryService {
   async updateStatus(id: string, dto: UpdateLaundryStatusDto, requester?: LaundryRequester) {
     const order = await this.getOrThrow(id);
     if (requester) await this.assertCanSee(order, requester);
+    if (order.status === LaundryStatus.CANCELLED) {
+      throw new ConflictException({
+        message: 'This laundry order was cancelled because it was not paid.',
+        code: 'LAUNDRY_ORDER_CANCELLED',
+      });
+    }
     const updated = await this.prisma.laundryOrder.update({
       where: { id },
       data: { status: dto.status },

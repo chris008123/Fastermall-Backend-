@@ -93,6 +93,8 @@ export function laundryStatusCopy(status: string, ref: string, pickupMode?: stri
       return { title: 'Your laundry is on the way', body: `Laundry order ${ref} is out for delivery.` };
     case 'COMPLETED':
       return { title: 'Laundry order complete', body: `Laundry order ${ref} is done. Thanks for using Fastermall!` };
+    case 'CANCELLED':
+      return { title: 'Laundry order cancelled', body: `Laundry order ${ref} was cancelled because it wasn't paid in time. You can place it again.` };
     default:
       return null;
   }
