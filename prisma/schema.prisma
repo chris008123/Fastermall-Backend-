@@ -56,6 +56,9 @@ model StaffUser {
   // Deactivated accounts can't sign in, and their existing tokens are refused.
   isActive            Boolean                 @default(true)
   deactivatedAt       DateTime?
+  // The partner deleted their own account: personal fields are wiped and it
+  // can't be reactivated. The row stays for deliveries and money records.
+  deletedAt           DateTime?
   // Login lockout and self-service password reset (see StaffService).
   failedLoginAttempts Int                     @default(0)
   lockedUntil         DateTime?
