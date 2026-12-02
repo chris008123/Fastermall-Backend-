@@ -33,6 +33,7 @@ import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../shared/guards/roles.guard';
 import { Roles } from '../../shared/decorators/roles.decorator';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
+import { DemandService } from './demand.service';
 
 export const RIDER_LOCATION_REMOVED_MESSAGE =
   'Location sharing has been removed. Update the app to the latest version.';
@@ -48,7 +49,17 @@ export class LogisticsController {
     private readonly presence: PresenceService,
     private readonly documents: DocumentsService,
     private readonly profileService: ProfileService,
+    private readonly demand: DemandService,
   ) {}
+
+  /**
+   * Demand board: busiest restaurants in the last hour, jobs waiting at
+   * each, and the usual busy hours. No customer data.
+   */
+  @Get('demand')
+  demandBoard() {
+    return this.demand.board();
+  }
 
   /**
    * Get deliveries that have not yet been claimed.
