@@ -432,7 +432,9 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         const deliveryCodeEncrypted =
           encryptDeliveryCode(deliveryCode);
 
-        const createdDelivery = await this.prisma.delivery.create({
+        // Not announced yet: riders hear about it once the order is paid
+        // (LogisticsService.handlePaymentSuccessful).
+        await this.prisma.delivery.create({
           data: {
             orderId: order.id,
             status: 'ASSIGNED',
@@ -442,12 +444,6 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
             deliveryCodeHash,
             deliveryCodeEncrypted,
           },
-        });
-
-        // Lets Notifications tell available delivery partners about the new job.
-        this.events.emit('delivery.created', {
-          deliveryId: createdDelivery?.id,
-          orderId: order.id,
         });
       }
 

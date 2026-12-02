@@ -20,7 +20,7 @@ function setup(menuItems: any[], vendorFee: any = '7.50', marketplaceFee = 5) {
   const events = { emit: jest.fn() };
   const config = { get: jest.fn((k: string) => (k === 'orders.marketplaceDeliveryFee' ? marketplaceFee : undefined)) };
   const svc = new OrdersService(prisma, {} as any, food as any, events as any, config as any, {} as any);
-  return { svc, prisma, created };
+  return { svc, prisma, created, events };
 }
 
 const item = (id: string, vendorId: string, price = 10) => ({ id, vendorId, name: id, price, isAvailable: true });
@@ -35,6 +35,15 @@ describe('OrdersService food orders', () => {
     const { svc, created } = setup([item('m1', 'v1', 10)]);
     await svc.createOrder('u1', dto());
     expect(created[0]).not.toHaveProperty('deliveryWindowStart');
+  });
+});
+
+describe('OrdersService food orders are not offered to riders before payment', () => {
+  it('creates the delivery (with its handover code) but does not announce it', async () => {
+    const { svc, prisma, events } = setup([item('m1', 'v1', 10)]);
+    await svc.createOrder('u1', dto());
+    expect(prisma.delivery.create).toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalledWith('delivery.created', expect.anything());
   });
 });
 
