@@ -55,7 +55,7 @@ describe('POST /laundry/orders', () => {
   it('returns the first order when the same key is sent again', async () => {
     const { svc, prisma, events } = setup();
     prisma.laundryOrder.findUnique.mockResolvedValue({ id: 'first' });
-    await expect(svc.createOrder('u1', dto, 'key-1')).resolves.toEqual({ id: 'first' });
+    await expect(svc.createOrder('u1', dto, 'key-1')).resolves.toMatchObject({ id: 'first' });
     expect(prisma.laundryOrder.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { customerId_idempotencyKey: { customerId: 'u1', idempotencyKey: 'key-1' } } }),
     );
@@ -67,7 +67,7 @@ describe('POST /laundry/orders', () => {
     const { svc, prisma, events } = setup();
     prisma.laundryOrder.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'winner' });
     prisma.laundryOrder.create.mockRejectedValue(p2002());
-    await expect(svc.createOrder('u1', dto, 'key-1')).resolves.toEqual({ id: 'winner' });
+    await expect(svc.createOrder('u1', dto, 'key-1')).resolves.toMatchObject({ id: 'winner' });
     expect(events.emit).not.toHaveBeenCalled();
   });
 

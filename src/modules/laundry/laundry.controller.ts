@@ -24,7 +24,8 @@ export class LaundryController {
   }
 
   // Laundry staff: their vendor's orders. Admins: all, or ?vendorId=.
-  // Optional ?status=WASHING. Declared before 'orders/:id'.
+  // Optional ?status=WASHING, and ?date=YYYY-MM-DD for that evening's
+  // collections and returns. Declared before 'orders/:id'.
   @UseGuards(RolesGuard)
   @Roles(StaffRole.ADMIN, StaffRole.LAUNDRY_STAFF)
   @Get('staff/orders')
@@ -32,8 +33,9 @@ export class LaundryController {
     @CurrentUser() user: { userId: string; role?: string },
     @Query('status') status?: string,
     @Query('vendorId') vendorId?: string,
+    @Query('date') date?: string,
   ) {
-    return this.laundryService.staffOrders(user, { status, vendorId });
+    return this.laundryService.staffOrders(user, { status, vendorId, date });
   }
 
   @UseGuards(CustomerGuard)

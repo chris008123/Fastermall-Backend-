@@ -33,6 +33,9 @@ export class CreateLaundryOrderDto {
   @IsString()
   pickupMode?: string;
 
+  // Ignored: collection and return are always 5–8 PM, worked out on the
+  // server (see shared/utils/laundry-windows.ts). Still accepted so older
+  // apps that send them keep working.
   @IsOptional()
   @IsDateString()
   pickupAt?: string;

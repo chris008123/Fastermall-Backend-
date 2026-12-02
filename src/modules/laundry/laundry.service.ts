@@ -17,6 +17,13 @@ import { CreateLaundryOrderDto } from './dto/create-laundry-order.dto';
 import { UpdateLaundryStatusDto } from './dto/update-laundry-status.dto';
 import { isUniqueViolation } from '../../shared/utils/idempotency';
 import {
+  DEFAULT_LAUNDRY_PICKUP_CUTOFF_HOUR,
+  eveningOf,
+  laundryPickupWindow,
+  laundryReturnWindow,
+  withLaundryWindows,
+} from '../../shared/utils/laundry-windows';
+import {
   AddressesService,
   formatAddressLabel,
 } from '../addresses/addresses.service';
@@ -44,6 +51,11 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly config?: ConfigService,
   ) {}
+
+  /** The current time. A method so tests can pin it. */
+  protected now() {
+    return new Date();
+  }
 
   onModuleInit() {
     this.sweepTimer = setInterval(() => {
@@ -141,7 +153,7 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     // A retry of a request we already handled gets the original order back.
     if (idempotencyKey) {
       const existing = await this.findByIdempotencyKey(customerId, idempotencyKey);
-      if (existing) return existing;
+      if (existing) return withLaundryWindows(existing);
     }
 
     // Maintenance mode (admin setting) stops new laundry orders.
@@ -234,6 +246,15 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
 
     const totalAmount = laundryTotal + deliveryFee;
 
+    // Collection and return happen only 5–8 PM: collected this evening (or
+    // the next, after the cut-off) and returned the evening after. Times the
+    // app sends are ignored.
+    const cutoffHour = this.settings
+      ? await this.settings.get('laundryPickupCutoffHour')
+      : DEFAULT_LAUNDRY_PICKUP_CUTOFF_HOUR;
+    const pickupWindow = laundryPickupWindow(this.now(), cutoffHour);
+    const returnWindow = laundryReturnWindow(pickupWindow);
+
     let order;
     try {
       order = await this.prisma.laundryOrder.create({
@@ -244,8 +265,8 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
           addressLabel,
           instructions: dto.instructions,
           pickupMode: dto.pickupMode,
-          pickupAt: dto.pickupAt ? new Date(dto.pickupAt) : undefined,
-          deliverAt: dto.deliverAt ? new Date(dto.deliverAt) : undefined,
+          pickupAt: pickupWindow.start,
+          deliverAt: returnWindow.start,
           estimatedKg: dto.estimatedKg
             ? Number(dto.estimatedKg)
             : undefined,
@@ -268,14 +289,14 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
       // Two retries with the same key arrived together and the other won.
       if (idempotencyKey && isUniqueViolation(error)) {
         const existing = await this.findByIdempotencyKey(customerId, idempotencyKey);
-        if (existing) return existing;
+        if (existing) return withLaundryWindows(existing);
       }
       throw error;
     }
 
     this.events.emit('laundry.created', order);
 
-    return order;
+    return withLaundryWindows(order);
   }
 
   private findByIdempotencyKey(customerId: string, idempotencyKey: string) {
@@ -286,13 +307,14 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Newest first; `take` limits it to the newest N, otherwise every order.
-  findMyOrders(customerId: string, take?: number) {
-    return this.prisma.laundryOrder.findMany({
+  async findMyOrders(customerId: string, take?: number) {
+    const orders = await this.prisma.laundryOrder.findMany({
       where: { customerId },
       ...(take ? { take } : {}),
       include: { items: true, vendor: { select: { id: true, name: true, logoUrl: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    return orders.map(withLaundryWindows);
   }
 
   private async getOrThrow(id: string) {
@@ -324,25 +346,44 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
   async findOne(id: string, requester: LaundryRequester) {
     const order = await this.getOrThrow(id);
     await this.assertCanSee(order, requester);
-    return order;
+    return withLaundryWindows(order);
   }
 
   /**
    * Laundry staff: their vendor's orders. Admins: every order, or one
    * vendor's with ?vendorId. Newest first, optionally by status.
    */
-  async staffOrders(requester: LaundryRequester, query: { status?: string; vendorId?: string } = {}) {
+  async staffOrders(
+    requester: LaundryRequester,
+    query: { status?: string; vendorId?: string; date?: string } = {},
+  ) {
     const vendorId =
       requester.role === 'ADMIN' ? query.vendorId : await this.staffVendorId(requester.userId);
-    return this.prisma.laundryOrder.findMany({
+
+    // ?date=YYYY-MM-DD: that evening's run sheet, the orders to collect or
+    // to bring back between 5 and 8 PM, in order of collection then return.
+    let evening: Date | undefined;
+    if (query.date !== undefined) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(query.date) || Number.isNaN(new Date(`${query.date}T00:00:00Z`).getTime())) {
+        throw new BadRequestException('date must be YYYY-MM-DD');
+      }
+      evening = eveningOf(new Date(`${query.date}T00:00:00Z`)).start;
+    }
+
+    const orders = await this.prisma.laundryOrder.findMany({
       where: {
         ...(vendorId ? { vendorId } : {}),
         ...(query.status ? { status: query.status as any } : {}),
+        ...(evening ? { OR: [{ pickupAt: evening }, { deliverAt: evening }] } : {}),
       },
       include: { items: true, customer: { select: { id: true, fullName: true, phone: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 200,
     });
+    return orders.map((o) => ({
+      ...withLaundryWindows(o),
+      ...(evening ? { runSheet: o.pickupAt?.getTime() === evening.getTime() ? 'COLLECT' : 'RETURN' } : {}),
+    }));
   }
 
   // Staff only: moves an order through the pickup -> wash -> deliver pipeline.
