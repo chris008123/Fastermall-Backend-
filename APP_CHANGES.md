@@ -874,3 +874,25 @@ Admins can now cap how many marketplace orders one window takes and close days. 
   - Rescheduling options (`GET /orders/:id/delivery-windows`) skip closed days and have a new `full` flag (and `available: false`). Moving into a full window is 409 `WINDOW_FULL`.
   - `GET /settings` → `marketplaceDeliveryDays: { closedWeekdays, closedDates }` (upcoming dates only), for a note like "No deliveries on Sundays".
 
+## 3 Dec 2026: commitment fee, items by card, partner deletion
+
+Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_partner_deletion_requests` (columns with defaults or nullable).
+
+**Commitment fee (decided 3 Dec 2026)**
+- **Customer cancels** a commitment order: the delivery fee is **kept** (not refunded). Items already paid are refunded. `POST /orders/:id/cancel` answers `deliveryFeeKept: "50.00"` as well. Tell the customer before they confirm.
+- **Fastermall cancels** one (`PATCH /orders/:id/status` CANCELLED): the fee and any paid items are refunded automatically.
+- **Items on delivery can be paid by Mobile Money or card**, both through Paystack (`purpose: "BALANCE"`, `method: "CARD"` now accepted). `GET /settings` → `marketplaceCommitment.payOnDeliveryMethods: ["MOBILE_MONEY", "CARD"]`.
+- Admin lists: a fee the customer gave up is no longer in `needsRefund`. Orders carry `feeForfeited`.
+
+**Partner account deletion now waits 48 hours** (replaces the immediate deletion from 2 Dec)
+- `POST /staff/me/deletion-request { password, acceptLoseBalance? }` schedules the deletion **48 hours later**. Answers `{ requested, requestedAt, scheduledFor, forfeitsBalance, balancePesewas }`.
+  - Still owed money: 409 `BALANCE_REMAINING` with `balancePesewas` until the partner agrees (`acceptLoseBalance: true`). The money is then written off at deletion (a `FORFEITED` payout).
+  - Carrying a delivery (`DELIVERIES_IN_PROGRESS`) or a cash-out waiting (`CASH_OUT_PENDING`): refused.
+- `GET /staff/me/deletion-request` shows the request; `DELETE` cancels it. The partner keeps working meanwhile. Admins get `PARTNER_DELETION_REQUESTED`.
+- A sweep carries out due requests every 15 minutes (postponed while a delivery or cash-out is open).
+- **Admins, delete at once:**
+  1. `GET /admin/partners/:staffId/deletion-preview` gives the consequences, the blockers and a `confirmation.token` (5 minutes, for that admin only).
+  2. `POST /admin/partners/:staffId/delete { token, confirmName, understood: true, reason (10+ chars), password }`. `confirmName` must be the partner's full name exactly; `password` is the admin's own.
+  3. Errors: `CONFIRMATION_EXPIRED`, `NAME_MISMATCH`, `NOT_CONFIRMED`, `REASON_REQUIRED`, `INVALID_CURRENT_PASSWORD`.
+- `GET /admin/partners/deletion-requests` lists pending requests.
+
