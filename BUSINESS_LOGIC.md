@@ -51,9 +51,13 @@ Customers and staff are separate account tables with separate logins (`identity/
     | 09:00 – 14:59 | same day, AFTERNOON |
     | 15:00 or later | next day, MORNING |
 
-  - Any other time is refused. If the app sends no window (older apps), the earliest one is used.
-  - Rescheduling: the customer may move to the chosen window or one of the two windows after it, until the current window starts and before pickup.
-  - Windows run every day, weekends included, with **no limit on orders per window**.
+  - **Admin limits:**
+    - **Closed days:** weekdays closed every week (e.g. Sundays) and single dates (holidays). No windows are offered on them.
+    - **Most orders per window** (`marketplaceWindowCapacity`, 0 = no limit). Each morning and afternoon counts on its own. A full window stops being offered.
+    - Two customers can't both take the last place: one gets "that time just filled up".
+    - Closing a day doesn't move orders already booked on it.
+  - Any time not offered is refused. If the app sends no window (older apps), the earliest available one is used. If nothing is available, the order can't be placed.
+  - Rescheduling: the customer may move to the chosen window or one of the next two windows on open days that still have room, until the current window starts and before pickup.
 - **Paying: two ways, chosen by the admin switch `marketplaceCommitmentEnabled`**
 
   | | Switch off (default) | Switch on: **commitment** |
@@ -129,6 +133,7 @@ Customers and staff are separate account tables with separate logins (`identity/
   - **Example:** washing GH₵ 100 at 15 % means Fastermall keeps 15 and the vendor earns 85.
   - Only COMPLETED orders that weren't refunded count.
   - Admins see a statement (period totals, what the vendor is owed) and record payouts. A payout can't exceed what is owed.
+  - **Fastermall Laundry is Fastermall's own service, so its rate is left empty** (no commission). Its statement shows total washing income. Set a rate only for an outside laundry that Fastermall pays.
   - Customers never see the split.
 - **Reviews**: one per customer per vendor, allowed only after a COMPLETED order with that vendor.
 
@@ -262,6 +267,9 @@ ASSIGNED → EN_ROUTE_TO_PICKUP → (PAY_VENDOR) → PICKED_UP → EN_ROUTE_TO_C
 | `marketplaceCommitmentEnabled` | off | Pay the fee now and the items on delivery (section 2.1) |
 | `commitmentFeeNormal` / `Medium` / `Heavy` | 15 / 30 / 50 | Commitment fee per weight class |
 | `commitmentDiscountPercent` | 0 | Seasonal discount on the commitment fee |
+| `marketplaceWindowCapacity` | 0 (no limit) | Most marketplace orders per delivery window |
+| `marketplaceClosedWeekdays` | none | Weekdays with no marketplace deliveries (0 = Sunday) |
+| `marketplaceClosedDates` | none | Holidays with no marketplace deliveries |
 | `laundryPickupFee` | 5 | Added when a laundry order is collected |
 | `laundryPickupCutoffHour` | 17 | Laundry ordered before this hour is collected the same evening |
 | `partnerEarningPerDelivery` | 15 | A partner's pay per completed delivery |
@@ -285,8 +293,7 @@ If the settings table can't be read, the defaults are used, so ordering never st
 
 ## 8. Still open
 
-- Paying for an accepted pre-order quote (deposit or full, and how it becomes a delivery).
-- A limit on marketplace orders per delivery window, and whether Sundays or holidays are closed.
+- Paying for an accepted pre-order quote: **paused** by the owner (2 Dec 2026).
 - Partner app items R4: vendor payout amounts, reimbursements, customer ratings.
 - Two-factor login (skipped for now).
 - The December migrations need a run on a copy of the database before going live.

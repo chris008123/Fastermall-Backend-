@@ -79,7 +79,7 @@ Each feature is planned as its own branch, merged into `main`, following the exi
 - [x] `PATCH /orders/:id/delivery-window` refuses any other date. It is allowed until the current window starts, while the order is pending, confirmed or preparing, and before pickup. The write is atomic (409 `ORDER_CHANGED` on a race). The customer is notified, and so is the admin who accepted the delivery.
 - [x] `GET /admin/orders?deliveryDate=YYYY-MM-DD` returns a day's deliveries sorted by window.
 - [x] Verified on a throwaway Postgres: no drift. End-to-end run: an order placed at 20:37 got the next morning, the reschedule worked, an arbitrary date was refused, and the notification arrived.
-- [ ] *Open (2.8 pending decision):* windows run every day including weekends, there is no capacity limit per window, and food orders don't get windows. Change these if operations want otherwise.
+- [x] *2.8 follow-up (2 Dec 2026):* admins can now close weekdays and dates and cap orders per window; customers pick the window at checkout. Food orders still don't get windows.
 
 ### 2.2 Product image upload `[x]`
 - [x] Extended master's `StorageService` with public-bucket upload and delete. The `product-images` bucket is created automatically, public, with long cache headers.
@@ -146,7 +146,10 @@ Decisions taken on 2 Dec 2026 (see `BUSINESS_LOGIC.md` for the full rules):
 - [x] Fixed: `partnerDocumentsRequired` couldn't be set (missing from the settings DTO).
 - [-] Two-factor login: skipped for now (user, 2 Dec).
 - [ ] Not run against a real database (no local Postgres): the six migrations were checked with `prisma migrate diff` only.
-- [ ] Still open: paying for an accepted pre-order quote (decision needed), rider pay R4 items, window capacity limits.
+- [x] **Window limits and closed days** (admin settings): most orders per window, closed weekdays and dates; enforced under a per-window lock.
+- [x] Laundry commission: Fastermall Laundry is Fastermall's own service, so its rate stays empty (decided 2 Dec).
+- [-] Paying for an accepted pre-order quote: paused (user, 2 Dec).
+- [ ] Still open: rider pay R4 items.
 
 ---
 
