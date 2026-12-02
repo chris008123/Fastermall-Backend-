@@ -231,6 +231,11 @@ model FoodVendor {
   deliveryTimeMin Int        @default(30)
   description     String?
   imageUrl        String?
+  // Uploaded photo (POST /food/vendors/:id/image): storage path, for
+  // replacing or removing it, and a 400 px thumbnail for lists.
+  imagePath       String?
+  thumbnailUrl    String?
+  thumbnailPath   String?
   minOrder        Decimal    @default(0) @db.Decimal(10, 2)
   rating          Float      @default(0)
   reviewCount     Int        @default(0)
@@ -245,19 +250,23 @@ model FoodVendor {
 }
 
 model MenuItem {
-  id           String                @id @default(uuid())
-  vendorId     String
-  name         String
-  price        Decimal               @db.Decimal(10, 2)
-  isAvailable  Boolean               @default(true)
-  category     String?
-  description  String?
-  imageUrl     String?
-  rating       Float                 @default(0)
-  vendor       FoodVendor            @relation(fields: [vendorId], references: [id])
-  orderItems   OrderItem[]
+  id            String                @id @default(uuid())
+  vendorId      String
+  name          String
+  price         Decimal               @db.Decimal(10, 2)
+  isAvailable   Boolean               @default(true)
+  category      String?
+  description   String?
+  imageUrl      String?
+  // Uploaded photo (POST /food/menu-items/:id/image), as for vendors.
+  imagePath     String?
+  thumbnailUrl  String?
+  thumbnailPath String?
+  rating        Float                 @default(0)
+  vendor        FoodVendor            @relation(fields: [vendorId], references: [id])
+  orderItems    OrderItem[]
   // Choices the customer makes (e.g. beans portion, plantain, extras).
-  optionGroups MenuItemOptionGroup[]
+  optionGroups  MenuItemOptionGroup[]
 
   @@map("menu_items")
 }
