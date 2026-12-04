@@ -55,7 +55,7 @@ Each feature is planned as its own branch, merged into `main`, following the exi
 ### 2.13 WhatsApp Contact Us `[x]`
 - [x] `whatsappContactNumber` platform setting, editable with `PATCH /admin/settings`. Any common format is normalized to `233XXXXXXXXX` (Ghana local `0…` gets 233); it is validated as 10–15 digits with country code, and `""` clears it.
 - [x] `GET /settings` returns `whatsappContactNumber` and `whatsappUrl` (`https://wa.me/<number>`), both `null` until set. `GET /app/config` also returns them under `support`.
-- [ ] *Still needed:* the manager's real number. An admin enters it once the app is live; nothing in code needs changing.
+- [ ] *Still needed:* an admin enters the manager's number, **0550446425** (given 4 Dec 2026; saved as `233550446425`), in the admin console settings. Nothing in code needs changing.
 
 ### 2.14 FAQ `[x]`
 - [x] `Faq` model (`question`, `answer`, `category?`, `sortOrder`, `isPublished`, timestamps), migration `20261110150000_add_faqs` (new table only).
@@ -112,7 +112,7 @@ Each feature is planned as its own branch, merged into `main`, following the exi
 - [x] `POST /orders`: food lines take `options`. Pricing is done on the server (pesewa math) in `src/modules/food/menu-options.ts`, with every rule and the Gɔbɛ example unit-tested. Different choices stay separate lines.
 - [x] 646 tests pass; build clean.
 - [ ] **Not yet verified on a real database:** the throwaway Postgres was stopped by Claude Code because the computer ran low on memory, so the migration and the HTTP run weren't done. Run them before relying on it.
-- [ ] Pending decisions: which items get options (vendors decide per item); whether vendors other than admins should manage them is covered by the VENDOR role.
+- [x] Decided 4 Dec 2026: admins set which food items are customisable and what each part costs (the Gɔbɛ example: beans, rice, plantain and extras priced separately). This is what was built; nothing to change.
 
 ### 2.12B Product pre-orders (variants and custom requests) `[x]`
 - [x] `ProductVariant` (designs, with priceDelta and image), `Product.allowsPreOrder` / `preOrderLeadDays`, `PreOrderRequest` and `PreOrderImage`. Migration `20261111030000_add_pre_orders`.
@@ -120,7 +120,8 @@ Each feature is planned as its own branch, merged into `main`, following the exi
 - [x] Admin: list/view with customer contact, quote and re-quote (price, future date, note), fulfil (from accepted) or cancel, design CRUD. Status changes are atomic. Both sides are notified.
 - [x] 665 tests pass; build clean. Not run against a real database (the throwaway Postgres stays off because of low memory).
 - [ ] *Pending decision:* paying for an accepted quote (deposit or full, and how it becomes a delivery). Not built.
-- [ ] Not built: picking a design in normal (non-pre-order) checkout; designs have no separate stock.
+- [ ] Not built: picking a design in normal (non-pre-order) checkout; designs have no separate stock. Owner to ask Gideon (4 Dec 2026).
+- [ ] **New requirement (4 Dec 2026):** sizes for marketplace products (for example clothing in XL or XXL), added by an admin and chosen by the customer at normal checkout. Not built yet; details to agree first.
 
 ### 2.15 Laundry multivendor `[x]`
 - [x] `LaundryVendor` (status, isOpen, rating, reviewCount, commissionRate), `LaundryVendorReview`. Catalog items belong to a vendor, orders record theirs, and laundry staff can be assigned to one. Migration `20261111060000_laundry_multivendor` moves all existing data onto the approved vendor `fastermall-laundry`.
@@ -128,7 +129,7 @@ Each feature is planned as its own branch, merged into `main`, following the exi
 - [x] Laundry staff: scoped to their vendor (view, list, status), with a new `GET /laundry/staff/orders`.
 - [x] Admin: create (PENDING by default), edit, approve/suspend, catalog per vendor, assign staff, remove reviews. Delivery stays Fastermall-run.
 - [x] 682 tests pass; build clean. Not run against a real database (the throwaway Postgres stays off because of low memory).
-- [ ] *Pending decisions:* commission and payouts to vendors (only `commissionRate` is stored), vendor self-registration (admins onboard vendors for now), and review moderation rules beyond admin deletion.
+- [x] Decided 4 Dec 2026: there is only one laundry and no commission. The customer pays the clothing prices plus the delivery (pickup) fee, which is how it works now. Vendor self-registration and review moderation are not needed while there is one laundry.
 
 ### 2 Dec 2026: fixes and the pending decisions `[x]`
 Decisions taken on 2 Dec 2026 (see `BUSINESS_LOGIC.md` for the full rules):
@@ -168,6 +169,8 @@ Decisions taken on 2 Dec 2026 (see `BUSINESS_LOGIC.md` for the full rules):
 ---
 
 ## 4. Assumptions to confirm (defaults used unless told otherwise)
+
+Confirmed 4 Dec 2026: delivery windows are managed by admins, and a customer can reschedule to at most the two windows after the original one (item 4).
 
 1. **Promotions** are created and managed by admins through the admin API.
 2. **Product images:** up to 5 per product; JPEG/PNG/WebP; max 5 MB each; stored in Supabase Storage; no cropping on the server.
