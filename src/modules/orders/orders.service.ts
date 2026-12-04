@@ -156,6 +156,65 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * The customer refused a marketplace commitment order (at the door, or by
+   * phone before it went out). Unlike an admin cancel, this is the customer's
+   * doing, so the delivery fee they paid is their commitment and is kept. The
+   * items come back into stock and anything paid for the items is refunded.
+   * POST /orders/:id/refused (admins).
+   */
+  async markRefusedByCustomer(id: string, staffId: string, reason?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: { items: true, payment: true, balancePayment: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    if (order.type !== OrderType.MARKETPLACE || !(Number(order.amountDueOnDelivery) > 0)) {
+      throw new ConflictException({
+        message: 'Only marketplace orders paid on delivery can be marked as refused. Cancel this order instead.',
+        code: 'NOT_COMMITMENT_ORDER',
+      });
+    }
+    const refusable: OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.OUT_FOR_DELIVERY];
+    if (!refusable.includes(order.status)) {
+      throw new ConflictException({
+        message:
+          order.status === OrderStatus.PENDING
+            ? 'The delivery fee has not been paid yet, so there is nothing to keep. Cancel this order instead.'
+            : 'This order is already closed.',
+        code: 'ORDER_NOT_REFUSABLE',
+      });
+    }
+
+    const cancelled = await this.cancelAndRestock(order, refusable);
+    if (!cancelled) {
+      throw new ConflictException({ message: 'This order just changed. Reload it and try again.', code: 'ORDER_CHANGED' });
+    }
+
+    const note = reason?.trim() ? `Customer refused: ${reason.trim()}` : 'Customer refused the delivery';
+    const feeKept = order.payment?.status === 'SUCCESSFUL';
+    await this.prisma.order.update({ where: { id }, data: { feeForfeited: feeKept } });
+    await this.prisma.delivery.updateMany({ where: { orderId: id, status: 'FAILED' }, data: { failureReason: note.slice(0, 500) } });
+
+    const fresh = await this.prisma.order.findUnique({
+      where: { id },
+      include: { items: { include: { product: true, menuItem: true } }, payment: true, delivery: true },
+    });
+    if (fresh) this.events.emit('order.status.updated', fresh);
+
+    // The items are normally unpaid at this point; if they were paid, they go back.
+    const refund = await this.refundPaid(id, [order.balancePayment], `admin:${staffId}`, 'Customer refused the delivery');
+
+    return {
+      id,
+      status: OrderStatus.CANCELLED,
+      refusedByCustomer: true,
+      deliveryFeeKept: feeKept ? String(order.payment!.amount) : '0',
+      refund,
+    };
+  }
+
+  /**
    * Refunds each of these payments that went through. Returns NOT_PAID when
    * none had, REFUNDED when all went back, or PENDING_ADMIN when the
    * provider refused one (admins are told and it shows under needsRefund).

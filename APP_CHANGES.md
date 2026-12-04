@@ -896,3 +896,13 @@ Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_p
   3. Errors: `CONFIRMATION_EXPIRED`, `NAME_MISMATCH`, `NOT_CONFIRMED`, `REASON_REQUIRED`, `INVALID_CURRENT_PASSWORD`.
 - `GET /admin/partners/deletion-requests` lists pending requests.
 
+
+## 4 Dec 2026: loophole fixes
+
+### Admin console: "Customer refused" on commitment orders
+
+- `POST /orders/:id/refused { reason? }` (admins). For a marketplace order paid on delivery (`amountDueOnDelivery > 0`) that is CONFIRMED, PREPARING or OUT_FOR_DELIVERY.
+- The order is cancelled, its items go back into stock, the delivery is marked FAILED with the reason, and **the delivery fee the customer paid is kept** (`feeForfeited: true`, so it never shows under `needsRefund`). Anything paid for the items is refunded.
+- Answers `{ id, status: "CANCELLED", refusedByCustomer: true, deliveryFeeKept, refund }`.
+- Errors: 409 `NOT_COMMITMENT_ORDER` (use the normal cancel), 409 `ORDER_NOT_REFUSABLE` (unpaid or already closed), 409 `ORDER_CHANGED`.
+- Show it next to "Cancel" on commitment orders. The normal admin cancel still refunds the fee, because then Fastermall is the one cancelling.

@@ -4,6 +4,7 @@ import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { RescheduleDeliveryDto } from './dto/reschedule-delivery.dto';
+import { RefusedOrderDto } from './dto/refused-order.dto';
 import { CustomerGuard } from '../../shared/guards/customer.guard';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../shared/guards/roles.guard';
@@ -97,5 +98,18 @@ export class OrdersController {
   @Patch(':id/status')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
     return this.ordersService.updateStatus(id, dto);
+  }
+
+  // The customer refused a marketplace order they were paying for on
+  // delivery: cancelled, stock back, and the delivery fee they paid is kept.
+  @UseGuards(RolesGuard)
+  @Roles(StaffRole.ADMIN)
+  @Post(':id/refused')
+  markRefused(
+    @CurrentUser() user: { userId: string },
+    @Param('id') id: string,
+    @Body() dto: RefusedOrderDto,
+  ) {
+    return this.ordersService.markRefusedByCustomer(id, user.userId, dto.reason);
   }
 }
