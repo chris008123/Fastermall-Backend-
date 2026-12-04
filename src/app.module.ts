@@ -20,6 +20,7 @@ import { SupportModule } from './modules/support/support.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AddressesModule } from './modules/addresses/addresses.module';
 import { EmailModule } from './shared/email/email.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { FaqModule } from './modules/faq/faq.module';
 import { PartnerApplicationsModule } from './modules/partner-applications/partner-applications.module';
@@ -55,6 +56,7 @@ import { AuditInterceptor } from './shared/interceptors/audit.interceptor';
     PreOrdersModule,
     LegalModule,
     EmailModule,
+    JobsModule,
   ],
   providers: [
     // Without this guard the throttler is configured but never enforced.

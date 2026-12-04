@@ -6,6 +6,8 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import { UpdateLocationDto } from './dto/update-location.dto';
@@ -58,6 +60,12 @@ export class PresenceService implements OnModuleInit, OnModuleDestroy {
     if (!this.autoOffline) return;
     this.timer = setInterval(() => void this.sweep(), 60 * 1000);
     this.timer.unref();
+  }
+
+  /** Also run at startup and by an outside scheduler (see JobsService). */
+  @OnEvent(JOBS_RUN_EVENT)
+  async runScheduledJobs() {
+    if (this.autoOffline) await this.sweep();
   }
 
   onModuleDestroy() {

@@ -71,6 +71,11 @@ export default () => ({
   // Used once to create your very first admin via POST /staff/bootstrap-admin.
   // Set this to a long random string in your .env / Render environment variables.
   adminBootstrapSecret: process.env.ADMIN_BOOTSTRAP_SECRET,
+  jobs: {
+    // Lets an outside scheduler run the clean-up jobs (POST /internal/jobs/run).
+    // Leave empty to turn that route off.
+    cronSecret: process.env.CRON_SECRET || undefined,
+  },
   orders: {
     // Flat delivery fee added to marketplace orders (GHS). Set to 0 for free delivery.
     marketplaceDeliveryFee: parseFloat(process.env.MARKETPLACE_DELIVERY_FEE ?? '5'),

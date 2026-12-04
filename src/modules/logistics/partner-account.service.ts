@@ -10,7 +10,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { DeliveryStatus, PayoutStatus, Prisma, StaffRole } from '@prisma/client';
@@ -458,6 +459,12 @@ export class PartnerAccountService implements OnModuleInit, OnModuleDestroy {
       this.runDueDeletions().catch((e) => this.logger.error(`Deletion sweep failed: ${(e as Error).message}`));
     }, SWEEP_MS);
     this.timer.unref();
+  }
+
+  /** Also run at startup and by an outside scheduler (see JobsService). */
+  @OnEvent(JOBS_RUN_EVENT)
+  runScheduledJobs() {
+    return this.runDueDeletions();
   }
 
   onModuleDestroy() {

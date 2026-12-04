@@ -11,7 +11,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { LaundryStatus } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateLaundryOrderDto } from './dto/create-laundry-order.dto';
 import { UpdateLaundryStatusDto } from './dto/update-laundry-status.dto';
@@ -79,6 +80,12 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
       );
     }, EXPIRY_SWEEP_MS);
     this.sweepTimer.unref();
+  }
+
+  /** Also run at startup and by an outside scheduler (see JobsService). */
+  @OnEvent(JOBS_RUN_EVENT)
+  runScheduledJobs() {
+    return this.expireUnpaidOrders();
   }
 
   onModuleDestroy() {

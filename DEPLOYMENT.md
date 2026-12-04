@@ -72,6 +72,7 @@ Production API: `https://fastermall-super-app-backend.onrender.com/api/v1`
 | `MARKETPLACE_DELIVERY_FEE` | `5` | Starting value; admins change it in Settings |
 | `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID` | | Google sign-in |
 | `ADMIN_BOOTSTRAP_SECRET` | | Only to create the very first admin |
+| `CRON_SECRET` | | Turns on `POST /internal/jobs/run` for an outside scheduler (32+ random characters) |
 | `CASH_OUT_MIN_PESEWAS` / `CASH_OUT_FEE_PESEWAS` | `1000` / `0` | Partner wallet |
 | `MAX_ACTIVE_FOOD_DELIVERIES` | `3` | Food jobs one partner can carry at once |
 | `PARTNER_REQUIRE_VERIFICATION` | `false` | ★ Turn on once partners have uploaded documents (the Delivery app now uploads them for real). Then only partners with approved documents can accept jobs. |
@@ -237,7 +238,7 @@ From the audit of 13 Nov 2026 (`presentation/` has the full write-up). None bloc
 | Issue | Effect | Workaround until fixed |
 | --- | --- | --- |
 | 11 known vulnerabilities left in dependencies (`npm audit --omit=dev`: 0 critical, 5 high, 6 moderate; down from 16 after `npm audit fix` and bcrypt 6) | All sit inside NestJS 10 and what it bundles (body-parser, multer, qs, lodash, file-type) | Plan the NestJS major upgrade and test it against a running server before deploying |
-| Unpaid-order and partner-offline sweeps run inside the web server | They pause while the Render service is asleep (free plan) | Use a plan that doesn't sleep, or accept a delay after wake-up |
+| Unpaid-order and partner-offline sweeps run inside the web server | They used to pause while the Render service was asleep (free plan) | Fixed 4 Dec 2026: they run once on every start, and an outside scheduler can run them. Set `CRON_SECRET`, then have a free scheduler (for example cron-job.org) send `POST https://<api>/internal/jobs/run` with header `x-cron-secret: <CRON_SECRET>` every 5 minutes. This also keeps the free service awake. |
 
 ## 9. If something goes wrong
 

@@ -912,3 +912,8 @@ Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_p
 - `POST /orders` answers 409 `TOO_MANY_UNPAID_ORDERS` (`{ message, code, limit }`) when the customer already has 2 marketplace/food orders waiting for payment. Show the message and link to their orders, where they can pay or cancel one. A retried checkout (same Idempotency-Key) still gets its original order back.
 - An order whose payment was started but never finished is now cancelled after **2 hours** (was 24). Laundry orders follow the same rule.
 - Server settings: `ORDER_MAX_UNPAID` (default 2), `ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES` (default 120).
+
+### Server: clean-up jobs no longer stop while the server sleeps
+
+- The jobs that cancel unpaid orders and laundry, carry out due partner deletions and set silent partners offline now also run **once on every start** (15 seconds after boot). A sleeping free-plan server restarts when it wakes, so they catch up straight away.
+- `POST /internal/jobs/run` with header `x-cron-secret: <CRON_SECRET>` runs them on demand. Point a free scheduler at it every 5 minutes; that also keeps the server awake. Without `CRON_SECRET` the route answers 404. Nothing changes for the apps.

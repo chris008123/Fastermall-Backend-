@@ -11,7 +11,8 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { PaymentsService } from '../payments/payments.service';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { DeliveryStatus, MassClass, OrderStatus, OrderType, Prisma } from '@prisma/client';
 import { commitmentFee } from './commitment';
 import { assertBalancePaid } from './balance-gate';
@@ -283,6 +284,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       );
     }, EXPIRY_SWEEP_MS);
     this.sweepTimer.unref();
+  }
+
+  /** Also run at startup and by an outside scheduler (see JobsService). */
+  @OnEvent(JOBS_RUN_EVENT)
+  runScheduledJobs() {
+    return this.expireUnpaidOrders();
   }
 
   onModuleDestroy() {
