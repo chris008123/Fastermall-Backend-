@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { ProductImagesService } from './product-images.service';
+import { SettingsService } from '../settings/settings.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -57,11 +58,17 @@ function productOrderBy(
   }
 }
 
+// Sending massClass (even NORMAL) counts as an admin having checked it.
+function massClassStamp(dto: { massClass?: unknown }) {
+  return dto.massClass !== undefined ? { massClassSetAt: new Date() } : {};
+}
+
 @Injectable()
 export class MarketplaceService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly images?: ProductImagesService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   createCategory(dto: CreateCategoryDto) {
@@ -78,10 +85,37 @@ export class MarketplaceService {
     });
   }
 
-  createProduct(dto: CreateProductDto) {
+  async createProduct(dto: CreateProductDto) {
+    // While the commitment is on, a new product must come with its weight
+    // class, or it would be charged the NORMAL fee whatever it weighs.
+    if (dto.massClass === undefined && this.settings && (await this.settings.getAll()).marketplaceCommitmentEnabled) {
+      throw new BadRequestException({
+        message: 'Choose the weight class (NORMAL, MEDIUM or HEAVY): it sets the delivery fee.',
+        code: 'WEIGHT_CLASS_REQUIRED',
+      });
+    }
     return this.prisma.product.create({
-      data: dto,
+      data: { ...dto, ...massClassStamp(dto) },
     });
+  }
+
+  /**
+   * Products whose weight class nobody has set yet (they sit on the NORMAL
+   * default). The commitment can't be switched on while any are left, so a
+   * fridge is never charged the NORMAL fee by mistake.
+   */
+  async unclassifiedProducts() {
+    const where = { massClassSetAt: null };
+    const [data, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        select: { id: true, name: true, massClass: true, stock: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return { data, total };
   }
 
   async findAllProducts(params: ListProductsQueryDto) {
@@ -180,7 +214,7 @@ export class MarketplaceService {
 
     return this.prisma.product.update({
       where: { id },
-      data: dto,
+      data: { ...dto, ...massClassStamp(dto) },
     });
   }
 

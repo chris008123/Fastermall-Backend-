@@ -213,6 +213,9 @@ model Product {
   // Weight class, set by an admin. Decides the marketplace delivery
   // (commitment) fee: the order pays the fee of its heaviest item, once.
   massClass        MassClass          @default(NORMAL)
+  // When an admin last set massClass. Null means nobody has checked it yet
+  // (it is only the NORMAL default), which blocks switching the commitment on.
+  massClassSetAt   DateTime?
 
   @@map("products")
 }

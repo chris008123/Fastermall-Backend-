@@ -45,6 +45,14 @@ export class MarketplaceController {
     return this.marketplaceService.createCategory(dto);
   }
 
+  // Products nobody has given a weight class yet (admins).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(StaffRole.ADMIN)
+  @Get('admin/unclassified-products')
+  unclassifiedProducts() {
+    return this.marketplaceService.unclassifiedProducts();
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(StaffRole.ADMIN)
   @Post('products')

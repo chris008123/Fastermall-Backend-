@@ -917,3 +917,12 @@ Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_p
 
 - The jobs that cancel unpaid orders and laundry, carry out due partner deletions and set silent partners offline now also run **once on every start** (15 seconds after boot). A sleeping free-plan server restarts when it wakes, so they catch up straight away.
 - `POST /internal/jobs/run` with header `x-cron-secret: <CRON_SECRET>` runs them on demand. Point a free scheduler at it every 5 minutes; that also keeps the server awake. Without `CRON_SECRET` the route answers 404. Nothing changes for the apps.
+
+### Admin console: every product needs a checked weight class before the commitment goes on
+
+- Products now return `massClassSetAt`: when an admin last set the weight class. `null` means nobody has checked it (it is only the NORMAL default).
+- Sending `massClass` on create or edit (`POST /marketplace/products`, `PATCH /marketplace/products/:id`), **even NORMAL**, marks it checked. **Console change needed:** always send `massClass` when saving a product, not only when it changed.
+- `GET /marketplace/admin/unclassified-products` (admins) lists the unchecked ones: `{ data: [{ id, name, massClass, stock }], total }`.
+- Turning `marketplaceCommitmentEnabled` on while any are left: 409 `PRODUCTS_WITHOUT_WEIGHT_CLASS` (`count`). Show the list so the admin can fix them.
+- While the commitment is on, creating a product without `massClass`: 400 `WEIGHT_CLASS_REQUIRED`.
+- Migration `20261204090000_product_mass_class_set_at` (one nullable column).

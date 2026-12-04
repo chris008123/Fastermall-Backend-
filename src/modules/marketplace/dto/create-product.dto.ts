@@ -36,7 +36,8 @@ export class CreateProductDto {
   preOrderLeadDays?: number;
 
   // Weight class for the marketplace delivery (commitment) fee:
-  // NORMAL, MEDIUM or HEAVY (fridges and other heavy items). Default NORMAL.
+  // NORMAL, MEDIUM or HEAVY (fridges and other heavy items). Default NORMAL,
+  // but a product only counts as checked once this is sent (massClassSetAt).
   @IsOptional()
   @IsEnum(MassClass)
   massClass?: MassClass;

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -215,6 +215,20 @@ export class SettingsService {
       }
     }
     if (errors.length) throw new BadRequestException(errors);
+
+    // Turning the commitment on charges each order the fee of its heaviest
+    // item, so every product must have had its weight class checked first.
+    const switchingOn = entries.some(([key, v]) => key === 'marketplaceCommitmentEnabled' && v === true);
+    if (switchingOn && !(await this.getAll()).marketplaceCommitmentEnabled) {
+      const unchecked = await this.prisma.product.count({ where: { massClassSetAt: null } });
+      if (unchecked > 0) {
+        throw new ConflictException({
+          message: `${unchecked} product${unchecked === 1 ? ' has' : 's have'} no weight class set yet. Set NORMAL, MEDIUM or HEAVY on each (see the unclassified products list) before turning this on.`,
+          code: 'PRODUCTS_WITHOUT_WEIGHT_CLASS',
+          count: unchecked,
+        });
+      }
+    }
 
     await this.prisma.$transaction(
       entries.map(([key, v]) =>
