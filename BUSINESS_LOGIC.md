@@ -242,10 +242,10 @@ ASSIGNED → EN_ROUTE_TO_PICKUP → (PAY_VENDOR) → PICKED_UP → EN_ROUTE_TO_C
 2. **Leaving** (`partner-account.service.ts`)
    - A partner can **export all their data** at any time.
    - A partner can **ask to delete their account** with their password. It is deleted **48 hours later**, and they can cancel any time before then.
-   - If they are still owed money they must **agree to lose it**; it is written off when the account goes.
-   - The request is refused while they are carrying a delivery or have a cash-out waiting.
+   - If they are still owed money, **it is paid out first** (changed 4 Dec 2026): asking creates one last cash-out of the whole balance (no minimum, no fee) to their mobile money number, and the account is only deleted once an admin has paid it. Nothing is written off.
+   - The request is refused while they are carrying a delivery, or if they have no mobile money number saved and are owed money.
    - At deletion, personal details, documents (files too), devices, notifications and the application are wiped. Deliveries and money records stay for the books.
-   - **Only an admin can delete at once**, and only through deliberate steps: a summary of what will be lost, the partner's name typed exactly, "I understand", a reason and the admin's own password (a 5-minute confirmation).
+   - **Only an admin can delete at once**, and only through deliberate steps: a summary of what will happen, the partner's name typed exactly, "I understand", a reason and the admin's own password (a 5-minute confirmation). Not while the partner is still owed money.
    - A deleted account can't be reactivated.
 
 ---

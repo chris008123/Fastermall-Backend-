@@ -935,3 +935,12 @@ Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_p
 - Partner and admin views add `transferReference` and `paidAt`; the Delivery app can show the transaction id on a paid cash-out.
 - `POST /admin/partners/:id/payouts` (recorded by hand): `reference` is now required unless `method` is `CASH`.
 - Migration `20261204100000_payout_reference_and_approval` (nullable columns).
+
+### Delivery app and admin console: partners are paid before their account is deleted
+
+Replaces "agree to lose what is owed" from 3 Dec.
+
+- `POST /staff/me/deletion-request { password }`: if the partner is owed money, a **final cash-out of the whole balance** (no minimum, no fee) is created to their saved number, and the deletion waits until an admin has paid it. The answer adds `finalCashOut` (the cash-out, or null) and `waitingForCashOut`. `forfeitsBalance` is always false; `acceptLoseBalance` is ignored.
+- New error: 400 `NO_PAYOUT_DESTINATION` when they are owed money but have no mobile money number saved. `CASH_OUT_PENDING` no longer blocks a request; `BALANCE_REMAINING` is no longer returned to partners.
+- **Delivery app:** drop the "I agree to lose GH₵ X" step. Instead say: "You are owed GH₵ X. We'll pay it to your mobile money number; your account is deleted once it's paid."
+- **Admin console:** `GET /admin/partners/deletion-requests` rows add `balanceOwedPesewas`. The deletion preview adds `balanceOwedPesewas` and lists unpaid money as a blocker; `consequences.balanceLostPesewas` is always 0. Deleting at once while money is owed: 409 `BALANCE_REMAINING`.

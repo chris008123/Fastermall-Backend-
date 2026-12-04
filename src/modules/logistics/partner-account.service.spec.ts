@@ -33,13 +33,17 @@ function setup(over: { user?: any; carrying?: number; pending?: number; owed?: n
     $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
   };
   const staff = { assertCurrentPassword: jest.fn() };
-  const wallet = { balancePesewas: jest.fn().mockResolvedValue(over.owed ?? 0) };
+  const owed = over.owed ?? 0;
+  const wallet = {
+    balancePesewas: jest.fn().mockResolvedValue(owed),
+    finalCashOut: jest.fn().mockResolvedValue(owed > 0 ? { id: 'po9', amountPesewas: owed, status: 'PENDING' } : null),
+  };
   const storage = { remove: jest.fn().mockResolvedValue(undefined) };
   const config = { get: jest.fn((k: string) => (k === 'jwt.secret' ? 'test-secret' : undefined)) };
   const events = { emit: jest.fn() };
   const svc = new PartnerAccountService(prisma, staff as any, wallet as any, storage as any, config as any, events as any);
   jest.spyOn(svc as any, 'now').mockReturnValue(NOW);
-  return { svc, prisma, staff, storage, events, user };
+  return { svc, prisma, staff, storage, events, user, wallet };
 }
 
 describe('PartnerAccountService.exportData', () => {
@@ -70,24 +74,29 @@ describe('partner asks to delete (48 hours)', () => {
     expect(events.emit).toHaveBeenCalledWith('partner.deletion.requested', expect.objectContaining({ staffUserId: 's1' }));
   });
 
-  it('still owed money: refused until they agree to lose it', async () => {
-    const { svc, prisma } = setup({ owed: 2550 });
-    const err = await svc.requestDeletion('s1', 'secret').catch((e) => e);
-    expect(err).toBeInstanceOf(ConflictException);
-    expect(err.getResponse()).toMatchObject({ code: 'BALANCE_REMAINING', balancePesewas: 2550 });
-    expect(err.getResponse().message).toContain('GH₵ 25.50');
-    expect(prisma.staffUser.update).not.toHaveBeenCalled();
-
-    await svc.requestDeletion('s1', 'secret', true);
-    expect(prisma.staffUser.update.mock.calls[0][0].data).toMatchObject({ deletionForfeitsBalance: true });
+  it('still owed money: it is paid out as a last cash-out, never given up', async () => {
+    const { svc, prisma, wallet, events } = setup({ owed: 2550 });
+    // Older apps still send acceptLoseBalance; it changes nothing.
+    const out: any = await svc.requestDeletion('s1', 'secret', true);
+    expect(wallet.finalCashOut).toHaveBeenCalledWith('p1');
+    expect(out.finalCashOut).toMatchObject({ amountPesewas: 2550 });
+    expect(out.forfeitsBalance).toBe(false);
+    expect(prisma.staffUser.update.mock.calls[0][0].data).toMatchObject({ deletionForfeitsBalance: false });
+    expect(events.emit).toHaveBeenCalledWith('partner.deletion.requested', expect.objectContaining({ balancePesewas: 2550 }));
   });
 
-  it.each([
-    ['while carrying a delivery', { carrying: 1 }, 'DELIVERIES_IN_PROGRESS'],
-    ['with a cash-out waiting', { pending: 1 }, 'CASH_OUT_PENDING'],
-  ])('is refused %s', async (_n, over, code) => {
-    const err = await setup(over).svc.requestDeletion('s1', 'secret', true).catch((e) => e);
-    expect(err.getResponse()).toMatchObject({ code });
+  it('is refused while carrying a delivery', async () => {
+    const { svc, wallet } = setup({ carrying: 1 });
+    const err = await svc.requestDeletion('s1', 'secret').catch((e) => e);
+    expect(err.getResponse()).toMatchObject({ code: 'DELIVERIES_IN_PROGRESS' });
+    expect(wallet.finalCashOut).not.toHaveBeenCalled();
+  });
+
+  it('is accepted with a cash-out already waiting: the deletion just waits for it', async () => {
+    const { svc, prisma } = setup({ pending: 1 });
+    const out: any = await svc.requestDeletion('s1', 'secret');
+    expect(prisma.staffUser.update).toHaveBeenCalled();
+    expect(out.waitingForCashOut).toBe(true);
   });
 
   it('can be cancelled within the 48 hours', async () => {
@@ -99,20 +108,23 @@ describe('partner asks to delete (48 hours)', () => {
     });
   });
 
-  it('when the 48 hours are up the sweep wipes the account and writes off what was owed', async () => {
-    const { svc, prisma, storage } = setup({ owed: 2550 });
+  it('when the 48 hours are up and nothing is owed, the sweep wipes the account', async () => {
+    const { svc, prisma, storage } = setup();
     prisma.staffUser.findMany.mockResolvedValue([{ id: 's1' }]);
     await expect(svc.runDueDeletions(NOW)).resolves.toBe(1);
     expect(prisma.staffUser.findMany.mock.calls[0][0].where).toEqual({ deletedAt: null, deletionScheduledFor: { lte: NOW } });
-    expect(prisma.partnerPayout.create.mock.calls[0][0].data).toMatchObject({ partnerId: 'p1', method: 'FORFEITED' });
-    expect(String(prisma.partnerPayout.create.mock.calls[0][0].data.amount)).toBe('25.5');
+    expect(prisma.partnerPayout.create).not.toHaveBeenCalled(); // nothing written off
     const wiped = prisma.staffUser.update.mock.calls.at(-1)[0].data;
     expect(wiped).toMatchObject({ fullName: 'Deleted partner', email: null, phone: null, isActive: false, deletedAt: NOW });
     expect(storage.remove).toHaveBeenCalledWith('p1/id.jpg');
   });
 
-  it('the sweep postpones an account that is carrying a delivery', async () => {
-    const { svc, prisma } = setup({ carrying: 1 });
+  it.each([
+    ['carrying a delivery', { carrying: 1 }],
+    ['with its last cash-out not paid yet', { pending: 1, owed: 0 }],
+    ['still owed money (a cash-out failed)', { owed: 2550 }],
+  ])('the sweep postpones an account %s', async (_n, over) => {
+    const { svc, prisma } = setup(over);
     prisma.staffUser.findMany.mockResolvedValue([{ id: 's1' }]);
     await expect(svc.runDueDeletions(NOW)).resolves.toBe(0);
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -136,13 +148,23 @@ describe('admin deletes at once (with confirmation steps)', () => {
     return { ...ctx, preview, result };
   }
 
-  it('previews what will be lost, then deletes with name, reason and password', async () => {
-    const { preview, result, staff, prisma } = await previewThenDelete({ owed: 1000 });
-    expect(preview.consequences).toEqual({ balanceLostPesewas: 1000, documentsDeleted: 2, deliveriesKeptWithoutName: 0 });
+  it('previews what will happen, then deletes with name, reason and password', async () => {
+    const { preview, result, staff, prisma } = await previewThenDelete();
+    expect(preview.consequences).toEqual({ balanceLostPesewas: 0, documentsDeleted: 2, deliveriesKeptWithoutName: 0 });
+    expect(preview.blockers).toEqual([]);
     expect(preview.confirmation.typeExactly).toBe('Kofi Mensah');
     expect(result).toEqual({ deleted: true });
     expect(staff.assertCurrentPassword).toHaveBeenCalledWith('admin1', 'admin-pass');
-    expect(prisma.partnerPayout.create.mock.calls[0][0].data).toMatchObject({ method: 'FORFEITED', createdById: 'admin1' });
+    expect(prisma.partnerPayout.create).not.toHaveBeenCalled();
+  });
+
+  it('will not delete a partner who is still owed money', async () => {
+    const { preview, result, prisma } = await previewThenDelete({ owed: 1000 });
+    expect(preview.balanceOwedPesewas).toBe(1000);
+    expect(preview.blockers).toEqual(['Still owed GH₵ 10.00: pay it and record the payout first']);
+    expect(result).toBeInstanceOf(ConflictException);
+    expect(result.getResponse()).toMatchObject({ code: 'BALANCE_REMAINING', balancePesewas: 1000 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it.each([

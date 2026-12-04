@@ -430,10 +430,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // A partner asked to delete their account: admins see it before the 48
-  // hours are up, with any money they agreed to give up.
+  // hours are up, with the last cash-out to pay first.
   @OnEvent('partner.deletion.requested')
   async onPartnerDeletionRequested(event: { staffUserId: string; fullName: string; scheduledFor: string; balancePesewas: number }) {
-    const lost = event.balancePesewas > 0 ? ` They agreed to give up GH₵ ${(event.balancePesewas / 100).toFixed(2)} still owed.` : '';
+    const lost =
+      event.balancePesewas > 0
+        ? ` Pay their final cash-out of GH₵ ${(event.balancePesewas / 100).toFixed(2)} first: the account is only deleted once it is paid.`
+        : '';
     await this.safely(() =>
       this.broadcast(
         'ADMIN',

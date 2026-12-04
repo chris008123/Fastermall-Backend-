@@ -261,6 +261,39 @@ export class WalletService {
     return this.toView(payout);
   }
 
+  /**
+   * The partner's whole balance as one cash-out, for an account being
+   * deleted: no minimum and no fee, so they are paid every pesewa they are
+   * owed before the account goes (decided 4 Dec 2026). Null when nothing is
+   * owed. Needs a payout destination.
+   */
+  async finalCashOut(partnerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM delivery_partner_profiles WHERE id = ${partnerId} FOR UPDATE`;
+      const profile = await tx.deliveryPartnerProfile.findUnique({ where: { id: partnerId } });
+      if (!profile?.payoutNetwork || !profile.payoutNumber) {
+        throw new BadRequestException({
+          message: 'Add the mobile money number we should pay you on before deleting your account.',
+          code: 'NO_PAYOUT_DESTINATION',
+        });
+      }
+      const { balancePesewas } = await this.figures(partnerId, tx);
+      if (balancePesewas <= 0) return null;
+      const payout = await tx.payoutRequest.create({
+        data: {
+          partnerId,
+          amountPesewas: balancePesewas,
+          feePesewas: 0,
+          currency: this.currency,
+          network: profile.payoutNetwork,
+          destinationNumber: profile.payoutNumber,
+          destinationMasked: maskNumber(profile.payoutNumber),
+        },
+      });
+      return this.toView(payout);
+    });
+  }
+
   private toView(p: any) {
     return {
       id: p.id,
