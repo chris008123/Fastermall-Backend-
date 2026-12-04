@@ -74,6 +74,7 @@ Production API: `https://fastermall-super-app-backend.onrender.com/api/v1`
 | `ADMIN_BOOTSTRAP_SECRET` | | Only to create the very first admin |
 | `CRON_SECRET` | | Turns on `POST /internal/jobs/run` for an outside scheduler (32+ random characters) |
 | `CASH_OUT_MIN_PESEWAS` / `CASH_OUT_FEE_PESEWAS` | `1000` / `0` | Partner wallet |
+| `CASH_OUT_SECOND_APPROVAL_ABOVE_PESEWAS` | `20000` | Cash-outs above this (GHS 200) need a second admin's approval; `0` turns it off (for example while there is only one admin) |
 | `MAX_ACTIVE_FOOD_DELIVERIES` | `3` | Food jobs one partner can carry at once |
 | `PARTNER_REQUIRE_VERIFICATION` | `false` | ★ Turn on once partners have uploaded documents (the Delivery app now uploads them for real). Then only partners with approved documents can accept jobs. |
 | `PARTNER_AUTO_OFFLINE` / `PARTNER_OFFLINE_AFTER_SECONDS` | `false` / `180` | Leave off: live location was removed |

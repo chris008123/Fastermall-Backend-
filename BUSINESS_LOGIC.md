@@ -233,6 +233,8 @@ ASSIGNED → EN_ROUTE_TO_PICKUP → (PAY_VENDOR) → PICKED_UP → EN_ROUTE_TO_C
   - The minimum is `CASH_OUT_MIN_PESEWAS` (default GH₵ 10).
   - The balance is locked while it is checked.
   - An admin sends the money and marks the cash-out PAID or FAILED.
+  - **PAID needs the transaction id** of the transfer, which the partner sees too. Payouts recorded by hand need one as well, unless paid in cash.
+  - **Above GHS 200** (`CASH_OUT_SECOND_APPROVAL_ABOVE_PESEWAS`), a second admin must approve the cash-out first, and the approver can't be the one who marks it paid.
 
 ### 4.6 Becoming and leaving
 

@@ -96,7 +96,18 @@ export class WalletController {
 
   @Roles(StaffRole.ADMIN)
   @Patch('admin/payouts/:id')
-  adminSetStatus(@Param('id') id: string, @Body() dto: SetPayoutStatusDto) {
-    return this.wallet.adminSetPayoutStatus(id, dto.status, dto.failureReason);
+  adminSetStatus(
+    @CurrentUser() user: { userId: string },
+    @Param('id') id: string,
+    @Body() dto: SetPayoutStatusDto,
+  ) {
+    return this.wallet.adminSetPayoutStatus(id, dto.status, dto.failureReason, user.userId, dto.transferReference);
+  }
+
+  // A second admin approves a large cash-out before it is paid.
+  @Roles(StaffRole.ADMIN)
+  @Post('admin/payouts/:id/approve')
+  adminApprove(@CurrentUser() user: { userId: string }, @Param('id') id: string) {
+    return this.wallet.adminApprovePayout(id, user.userId);
   }
 }

@@ -52,6 +52,9 @@ export default () => ({
     currency: 'GHS',
     minCashOutPesewas: parseInt(process.env.CASH_OUT_MIN_PESEWAS || '1000', 10),
     cashOutFeePesewas: parseInt(process.env.CASH_OUT_FEE_PESEWAS || '0', 10),
+    // Cash-outs above this need a second admin's approval before they can be
+    // marked PAID. 0 turns the check off. Default GHS 200.
+    secondApprovalAbovePesewas: parseInt(process.env.CASH_OUT_SECOND_APPROVAL_ABOVE_PESEWAS || '20000', 10),
   },
   jwt: {
     secret: process.env.JWT_SECRET,

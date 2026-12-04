@@ -1,4 +1,4 @@
-import { IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
 export class CreatePayoutDto {
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -10,9 +10,11 @@ export class CreatePayoutDto {
   @IsIn(['MOBILE_MONEY', 'CASH', 'BANK'])
   method?: string;
 
-  // e.g. the mobile-money transaction id
-  @IsOptional()
+  // The mobile-money or bank transaction id: required unless paid in cash,
+  // so every payout can be traced (4 Dec 2026).
+  @ValidateIf((o: CreatePayoutDto) => o.method !== 'CASH' || o.reference !== undefined)
   @IsString()
+  @IsNotEmpty({ message: 'reference (the transaction id) is required unless the payout was in cash' })
   @MaxLength(100)
   reference?: string;
 

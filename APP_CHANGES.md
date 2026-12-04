@@ -926,3 +926,12 @@ Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_p
 - Turning `marketplaceCommitmentEnabled` on while any are left: 409 `PRODUCTS_WITHOUT_WEIGHT_CLASS` (`count`). Show the list so the admin can fix them.
 - While the commitment is on, creating a product without `massClass`: 400 `WEIGHT_CLASS_REQUIRED`.
 - Migration `20261204090000_product_mass_class_set_at` (one nullable column).
+
+### Admin console and Delivery app: proof of payment and a second approval on cash-outs
+
+- `PATCH /logistics/admin/payouts/:id { status: "PAID", transferReference }`: **`transferReference` (the MoMo or bank transaction id) is now required** for PAID (400 `TRANSFER_REFERENCE_REQUIRED`). FAILED is unchanged. **Console change needed before this backend goes live**, or marking cash-outs paid will fail.
+- Cash-outs above GHS 200 (`CASH_OUT_SECOND_APPROVAL_ABOVE_PESEWAS`, 0 = off) need `POST /logistics/admin/payouts/:id/approve` by one admin, then PAID by **another**. Errors: 409 `SECOND_APPROVAL_REQUIRED`, `SAME_ADMIN_APPROVAL`, `PAYOUT_ALREADY_APPROVED`, `APPROVAL_NOT_NEEDED`.
+- Admin cash-out rows add `needsSecondApproval`, `approvedById`, `approvedAt`, `paidById`. Show an "Approve" button when `needsSecondApproval && !approvedById`.
+- Partner and admin views add `transferReference` and `paidAt`; the Delivery app can show the transaction id on a paid cash-out.
+- `POST /admin/partners/:id/payouts` (recorded by hand): `reference` is now required unless `method` is `CASH`.
+- Migration `20261204100000_payout_reference_and_approval` (nullable columns).

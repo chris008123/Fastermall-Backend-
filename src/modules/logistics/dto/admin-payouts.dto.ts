@@ -23,4 +23,10 @@ export class SetPayoutStatusDto {
   @IsString()
   @MaxLength(200)
   failureReason?: string;
+
+  // The mobile-money or bank transaction id. Required to mark it PAID.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  transferReference?: string;
 }

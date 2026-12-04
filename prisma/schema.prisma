@@ -538,6 +538,15 @@ model PayoutRequest {
   destinationNumber String
   destinationMasked String
   failureReason     String?
+  // Proof of payment: the mobile-money or bank transaction id, required to
+  // mark it PAID, and which admin did so.
+  transferReference String?
+  paidById          String?
+  paidAt            DateTime?
+  // Cash-outs above CASH_OUT_SECOND_APPROVAL_ABOVE_PESEWAS need a second
+  // admin's approval, from someone other than the admin who marks it PAID.
+  approvedById      String?
+  approvedAt        DateTime?
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
   partner           DeliveryPartnerProfile @relation(fields: [partnerId], references: [id])

@@ -47,6 +47,15 @@ export class WalletService {
   private get fee() {
     return this.config.get<number>('wallet.cashOutFeePesewas') ?? 0;
   }
+  private get secondApprovalAbove() {
+    return this.config.get<number>('wallet.secondApprovalAbovePesewas') ?? 20000;
+  }
+
+  /** Whether this cash-out needs a second admin's approval before it is paid. */
+  private needsSecondApproval(p: { amountPesewas: number }) {
+    const limit = this.secondApprovalAbove;
+    return limit > 0 && p.amountPesewas > limit;
+  }
 
   private async profileFor(userId: string) {
     const profile = await this.prisma.deliveryPartnerProfile.findUnique({
@@ -262,6 +271,8 @@ export class WalletService {
       network: p.network,
       destinationMasked: p.destinationMasked,
       failureReason: p.failureReason ?? null,
+      transferReference: p.transferReference ?? null,
+      paidAt: p.paidAt ?? null,
       createdAt: p.createdAt,
     };
   }
@@ -281,16 +292,83 @@ export class WalletService {
     return rows.map((p) => ({
       ...this.toView(p),
       destinationNumber: p.destinationNumber,
+      needsSecondApproval: this.needsSecondApproval(p),
+      approvedById: p.approvedById ?? null,
+      approvedAt: p.approvedAt ?? null,
+      paidById: p.paidById ?? null,
       partnerName: p.partner.staffUser.fullName,
       partnerPhone: p.partner.staffUser.phone,
     }));
   }
 
-  /** Marks a PENDING cash-out PAID or FAILED. FAILED gives the money back. */
-  async adminSetPayoutStatus(id: string, status: 'PAID' | 'FAILED', failureReason?: string) {
+  /**
+   * A second admin approves a PENDING cash-out above the approval limit. The
+   * approver can't be the admin who then marks it PAID.
+   */
+  async adminApprovePayout(id: string, adminId: string) {
+    const payout = await this.prisma.payoutRequest.findUnique({ where: { id } });
+    if (!payout) throw new NotFoundException('Cash-out not found');
+    if (payout.status !== 'PENDING') {
+      throw new ConflictException({ message: 'This cash-out was already processed', code: 'PAYOUT_ALREADY_PROCESSED' });
+    }
+    if (!this.needsSecondApproval(payout)) {
+      throw new ConflictException({ message: 'This cash-out is small enough not to need a second approval', code: 'APPROVAL_NOT_NEEDED' });
+    }
+    const changed = await this.prisma.payoutRequest.updateMany({
+      where: { id, status: 'PENDING' as PayoutStatus, approvedById: null },
+      data: { approvedById: adminId, approvedAt: new Date() },
+    });
+    if (changed.count === 0) {
+      throw new ConflictException({ message: 'This cash-out was already approved', code: 'PAYOUT_ALREADY_APPROVED' });
+    }
+    const updated = await this.prisma.payoutRequest.findUniqueOrThrow({ where: { id } });
+    return { ...this.toView(updated), needsSecondApproval: true, approvedById: adminId, approvedAt: updated.approvedAt };
+  }
+
+  /**
+   * Marks a PENDING cash-out PAID or FAILED. FAILED gives the money back.
+   * PAID needs the transfer reference (proof of payment) and, above the
+   * approval limit, an approval by a different admin.
+   */
+  async adminSetPayoutStatus(
+    id: string,
+    status: 'PAID' | 'FAILED',
+    failureReason?: string,
+    adminId?: string,
+    transferReference?: string,
+  ) {
+    const reference = transferReference?.trim();
+    if (status === 'PAID') {
+      if (!reference) {
+        throw new BadRequestException({
+          message: 'Enter the transaction id of the transfer you sent, so this payment can be traced.',
+          code: 'TRANSFER_REFERENCE_REQUIRED',
+        });
+      }
+      const payout = await this.prisma.payoutRequest.findUnique({ where: { id } });
+      if (!payout) throw new NotFoundException('Cash-out not found');
+      if (payout.status === 'PENDING' && this.needsSecondApproval(payout)) {
+        if (!payout.approvedById) {
+          throw new ConflictException({
+            message: 'This cash-out is large enough to need a second admin\'s approval before it is paid.',
+            code: 'SECOND_APPROVAL_REQUIRED',
+          });
+        }
+        if (payout.approvedById === adminId) {
+          throw new ConflictException({
+            message: 'You approved this cash-out, so another admin has to mark it paid.',
+            code: 'SAME_ADMIN_APPROVAL',
+          });
+        }
+      }
+    }
+
     const changed = await this.prisma.payoutRequest.updateMany({
       where: { id, status: 'PENDING' as PayoutStatus },
-      data: { status: status as PayoutStatus, failureReason: status === 'FAILED' ? (failureReason ?? 'Payment failed') : null },
+      data:
+        status === 'PAID'
+          ? { status: status as PayoutStatus, failureReason: null, transferReference: reference, paidById: adminId ?? null, paidAt: new Date() }
+          : { status: status as PayoutStatus, failureReason: failureReason ?? 'Payment failed' },
     });
 
     if (changed.count === 0) {
