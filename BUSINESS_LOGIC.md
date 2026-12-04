@@ -297,7 +297,10 @@ If the settings table can't be read, the defaults are used, so ordering never st
 
 ## 8. Still open
 
-- Paying for an accepted pre-order quote: **paused** by the owner (2 Dec 2026).
-- Partner app items R4: vendor payout amounts, reimbursements, customer ratings.
+- Paying for an accepted pre-order quote: **paused**; the owner is confirming the rules with Gideon (4 Dec 2026).
+- Partner app items R4: vendor payout amounts, reimbursements, customer ratings. The owner is confirming with Gideon (4 Dec 2026).
+- Picking a product design in normal checkout: the owner is asking Gideon (4 Dec 2026).
+- **Sizes for marketplace products** (for example XL, XXL), set by an admin and chosen at checkout: wanted (4 Dec 2026), not built yet.
+- Wallet, loyalty points, email/SMS notifications, Nsano, a separate delivery price and vendor integration: **paused** (4 Dec 2026).
 - Two-factor login (skipped for now).
 - The December migrations need a run on a copy of the database before going live.
