@@ -52,7 +52,7 @@ function forCustomer<T extends object>(order: T) {
 // How often the unpaid-laundry sweep runs, and how long a started (but
 // unfinished) online payment is given. Same as marketplace and food orders.
 const EXPIRY_SWEEP_MS = 5 * 60 * 1000;
-const STARTED_PAYMENT_EXPIRY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_STARTED_PAYMENT_MINUTES = 120;
 
 @Injectable()
 export class LaundryService implements OnModuleInit, OnModuleDestroy {
@@ -89,7 +89,8 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
    * Cancels laundry orders nobody paid for, the same way marketplace and food
    * orders expire:
    * - no payment started: after ORDER_PAYMENT_TIMEOUT_MINUTES (default 30)
-   * - an online payment started but never finished: after 24 hours
+   * - an online payment started but never finished: after
+   *   ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES (default 2 hours)
    * Only orders still waiting for pickup are touched; paid orders and legacy
    * cash orders never are. Nothing was collected yet, so there is nothing to
    * hand back; the customer is told.
@@ -97,7 +98,9 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
   async expireUnpaidOrders(now = new Date()): Promise<number> {
     const idleMinutes = this.config?.get<number>('orders.paymentTimeoutMinutes') ?? 30;
     const idleCutoff = new Date(now.getTime() - idleMinutes * 60_000);
-    const startedCutoff = new Date(now.getTime() - STARTED_PAYMENT_EXPIRY_MS);
+    const startedMinutes =
+      this.config?.get<number>('orders.startedPaymentTimeoutMinutes') ?? DEFAULT_STARTED_PAYMENT_MINUTES;
+    const startedCutoff = new Date(now.getTime() - startedMinutes * 60_000);
 
     const stale = await this.prisma.laundryOrder.findMany({
       where: {

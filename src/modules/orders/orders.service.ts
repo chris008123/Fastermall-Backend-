@@ -52,8 +52,20 @@ import {
 const MAX_LINE_QUANTITY = 100;
 // How often the unpaid-order sweep runs.
 const EXPIRY_SWEEP_MS = 5 * 60 * 1000;
-// An online payment that was started but never finished is only expired after this long.
-const STARTED_PAYMENT_EXPIRY_MS = 24 * 60 * 60 * 1000;
+// An online payment that was started but never finished is expired after
+// ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES (default 2 hours).
+const DEFAULT_STARTED_PAYMENT_MINUTES = 120;
+// Most unpaid orders a customer may have open (ORDER_MAX_UNPAID).
+const DEFAULT_MAX_UNPAID_ORDERS = 2;
+
+// An order still waiting for its online payment (legacy cash orders excluded).
+const AWAITING_PAYMENT: Prisma.OrderWhereInput = {
+  status: OrderStatus.PENDING,
+  OR: [
+    { payment: { is: null } },
+    { payment: { is: { method: { not: 'CASH' }, status: { not: 'SUCCESSFUL' } } } },
+  ],
+};
 
 // A delivery can be moved while the order is still being prepared and the
 // rider has not picked it up yet.
@@ -246,6 +258,19 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
+  /** Refuses a new order while the customer already has too many unpaid ones. */
+  private async assertUnpaidOrderRoom(customerId: string) {
+    const limit = this.config.get<number>('orders.maxUnpaidOrders') ?? DEFAULT_MAX_UNPAID_ORDERS;
+    const open = await this.prisma.order.count({ where: { customerId, ...AWAITING_PAYMENT } });
+    if (open >= limit) {
+      throw new ConflictException({
+        message: `You already have ${open} order${open === 1 ? '' : 's'} waiting for payment. Pay for or cancel one before placing another.`,
+        code: 'TOO_MANY_UNPAID_ORDERS',
+        limit,
+      });
+    }
+  }
+
   /** The current time. A method so tests can pin it. */
   protected now() {
     return new Date();
@@ -315,6 +340,10 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     // Maintenance mode (admin setting) stops new orders; retries above still
     // get their original order back.
     await this.settings?.assertOrderingOpen();
+
+    // Unpaid orders hold stock and delivery windows, so a customer can only
+    // have a couple open at once.
+    await this.assertUnpaidOrderRoom(customerId);
 
     // A saved address is copied onto the order, so later edits to it don't
     // change where an existing order goes.
@@ -1111,13 +1140,15 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   /**
    * Cancels orders nobody paid for, so they stop holding stock:
    * - no payment attempt and not cash: after ORDER_PAYMENT_TIMEOUT_MINUTES
-   * - online payment started but never finished: after 24 hours
+   * - online payment started but never finished: after
+   *   ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES (default 2 hours)
    * Cash orders (chosen before cash was removed) and paid orders are never touched.
    */
   async expireUnpaidOrders(now = new Date()): Promise<number> {
     const idleMinutes = this.config.get<number>('orders.paymentTimeoutMinutes') ?? 30;
     const idleCutoff = new Date(now.getTime() - idleMinutes * 60_000);
-    const startedCutoff = new Date(now.getTime() - STARTED_PAYMENT_EXPIRY_MS);
+    const startedMinutes = this.config.get<number>('orders.startedPaymentTimeoutMinutes') ?? DEFAULT_STARTED_PAYMENT_MINUTES;
+    const startedCutoff = new Date(now.getTime() - startedMinutes * 60_000);
 
     const stale = await this.prisma.order.findMany({
       where: {

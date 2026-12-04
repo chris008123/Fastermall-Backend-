@@ -22,13 +22,13 @@ function setup(stale: { id: string }[] = [{ id: 'l1' }], flipped = 1) {
 describe('LaundryService.expireUnpaidOrders', () => {
   const now = new Date('2026-12-02T12:00:00Z');
 
-  it('looks only at orders still waiting for pickup, with the 30-minute and 24-hour cut-offs', async () => {
+  it('looks only at orders still waiting for pickup, with the 30-minute and 2-hour cut-offs', async () => {
     const { svc, prisma } = setup([]);
     await svc.expireUnpaidOrders(now);
     const where = prisma.laundryOrder.findMany.mock.calls[0][0].where;
     expect(where.status).toBe('PICKUP_REQUESTED');
     expect(where.OR[0].createdAt.lt).toEqual(new Date('2026-12-02T11:30:00Z'));
-    expect(where.OR[1].createdAt.lt).toEqual(new Date('2026-12-01T12:00:00Z'));
+    expect(where.OR[1].createdAt.lt).toEqual(new Date('2026-12-02T10:00:00Z'));
     // Paid and legacy cash orders are never matched.
     expect(JSON.stringify(where)).toContain('"method":{"not":"CASH"}');
   });

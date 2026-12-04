@@ -35,6 +35,7 @@ function setup(now: string, rules: Rules = {}, booked: Record<string, number> = 
     order: {
       findFirst: jest.fn().mockResolvedValue(row),
       findUnique: jest.fn().mockResolvedValue({ id: 'new' }),
+      count: jest.fn().mockResolvedValue(0),
       create: jest.fn(async ({ data }) => {
         created.push(data);
         return { id: 'new', ...data };

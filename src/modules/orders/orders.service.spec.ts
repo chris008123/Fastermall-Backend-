@@ -13,6 +13,7 @@ function setup(menuItems: any[], vendorFee: any = '7.50', marketplaceFee = 5) {
         return { id: 'o1', ...data };
       }),
       findUnique: jest.fn().mockResolvedValue({ id: 'o1' }),
+      count: jest.fn().mockResolvedValue(0),
     },
     delivery: { create: jest.fn() },
   };

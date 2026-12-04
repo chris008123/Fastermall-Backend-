@@ -77,6 +77,12 @@ export default () => ({
     // Unpaid orders with no payment started are cancelled (and restocked)
     // after this many minutes. Invalid or non-positive values fall back to 30.
     paymentTimeoutMinutes: positiveInt(process.env.ORDER_PAYMENT_TIMEOUT_MINUTES, 30),
+    // Unpaid orders whose online payment was started but never finished are
+    // cancelled after this many minutes (was 24 hours until Dec 2026).
+    startedPaymentTimeoutMinutes: positiveInt(process.env.ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES, 120),
+    // Most unpaid marketplace/food orders one customer may have open at once,
+    // so nobody can hold stock and delivery windows without paying.
+    maxUnpaidOrders: positiveInt(process.env.ORDER_MAX_UNPAID, 2),
   },
   payments: {
     // 'paystack' (default) or 'mock' (local dev only — refused in production)

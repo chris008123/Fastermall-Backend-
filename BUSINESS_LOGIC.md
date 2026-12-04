@@ -121,7 +121,7 @@ Customers and staff are separate account tables with separate logins (`identity/
   - Staff get each evening's run sheet: what to collect and what to return.
 - **Stages (13)**: PICKUP_REQUESTED → RECEIVED → INSPECTED → TAGGED → WASHING → DRYING → IRONING → FOLDING → QUALITY_CHECK → PACKAGED → READY_FOR_DELIVERY → OUT_FOR_DELIVERY → COMPLETED.
   - The customer is told at each stage.
-- **Unpaid orders expire**: after 30 minutes with no payment started, or 24 hours with one started, the order becomes **CANCELLED**.
+- **Unpaid orders expire**: after 30 minutes with no payment started, or 2 hours with one started, the order becomes **CANCELLED**.
   - The customer is told.
   - The order can no longer be paid or worked on.
   - Staff can't set CANCELLED themselves.
@@ -173,7 +173,8 @@ PENDING → CONFIRMED → PREPARING → OUT_FOR_DELIVERY → DELIVERED
   - If the amount doesn't match, the payment is refused.
   - Only the first confirmation counts.
 - **A paid order is what releases the delivery** to riders and admins.
-- **Unpaid orders expire** (marketplace, food and laundry) after `ORDER_PAYMENT_TIMEOUT_MINUTES` (default 30) with no payment started, or after 24 hours with one started.
+- **Unpaid orders expire** (marketplace, food and laundry) after `ORDER_PAYMENT_TIMEOUT_MINUTES` (default 30) with no payment started, or after 2 hours with one started (`ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES`).
+- **At most 2 unpaid orders** per customer at once (`ORDER_MAX_UNPAID`); a third is refused with `TOO_MANY_UNPAID_ORDERS` until one is paid or cancelled.
   - Stock is returned.
   - A cancelled order can't be paid (`ORDER_CANCELLED`).
 - **Refunds** (admin): only for SUCCESSFUL payments, claimed first so two admins can't both send one.

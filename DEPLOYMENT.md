@@ -87,7 +87,11 @@ Production API: `https://fastermall-super-app-backend.onrender.com/api/v1`
 | `MAINTENANCE_MODE`, `MAINTENANCE_MESSAGE`, `SUPPORT_PHONE`, `SUPPORT_EMAIL` | | Served at `GET /app/config` |
 | ★ `PRIVACY_URL`, `TERMS_URL` | | Served at `GET /app/config`. Set to `https://fastermall-super-app-backend.onrender.com/api/v1/legal/privacy/page` and `…/legal/terms/page`: the pages admins edit in the console (Settings → Legal pages) |
 
-`ORDER_PAYMENT_TIMEOUT_MINUTES` (default `30`): unpaid orders with no payment started are cancelled and restocked after this many minutes. Orders where a payment was started always get 24 hours. Before 13 Nov 2026 this variable was ignored.
+`ORDER_PAYMENT_TIMEOUT_MINUTES` (default `30`): unpaid orders with no payment started are cancelled and restocked after this many minutes. Before 13 Nov 2026 this variable was ignored.
+
+`ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES` (default `120`): orders where an online payment was started but never finished are cancelled after this many minutes (24 hours before Dec 2026). A payment that lands after that is listed under `needsRefund`.
+
+`ORDER_MAX_UNPAID` (default `2`): the most unpaid marketplace/food orders one customer may have open at once.
 
 ---
 

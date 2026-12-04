@@ -906,3 +906,9 @@ Needs migrations `20261203090000_commitment_fee_forfeited` and `20261203100000_p
 - Answers `{ id, status: "CANCELLED", refusedByCustomer: true, deliveryFeeKept, refund }`.
 - Errors: 409 `NOT_COMMITMENT_ORDER` (use the normal cancel), 409 `ORDER_NOT_REFUSABLE` (unpaid or already closed), 409 `ORDER_CHANGED`.
 - Show it next to "Cancel" on commitment orders. The normal admin cancel still refunds the fee, because then Fastermall is the one cancelling.
+
+### Customer app: at most 2 unpaid orders, and a 2-hour payment hold
+
+- `POST /orders` answers 409 `TOO_MANY_UNPAID_ORDERS` (`{ message, code, limit }`) when the customer already has 2 marketplace/food orders waiting for payment. Show the message and link to their orders, where they can pay or cancel one. A retried checkout (same Idempotency-Key) still gets its original order back.
+- An order whose payment was started but never finished is now cancelled after **2 hours** (was 24). Laundry orders follow the same rule.
+- Server settings: `ORDER_MAX_UNPAID` (default 2), `ORDER_STARTED_PAYMENT_TIMEOUT_MINUTES` (default 120).

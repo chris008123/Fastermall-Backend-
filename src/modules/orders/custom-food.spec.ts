@@ -36,6 +36,7 @@ function setup(items: any[] = [gobe, water]) {
         return { id: 'o1', ...data };
       }),
       findUnique: jest.fn().mockResolvedValue({ id: 'o1' }),
+      count: jest.fn().mockResolvedValue(0),
     },
     delivery: { create: jest.fn() },
   };
