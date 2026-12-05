@@ -101,6 +101,8 @@ describe('ordering with a saved address', () => {
     const prisma: any = {
       foodVendor: { findUnique: jest.fn().mockResolvedValue({ deliveryFee: 5 }) },
       order: {
+        // No unpaid orders yet, so the 2-unpaid-orders limit doesn't apply.
+        count: jest.fn().mockResolvedValue(0),
         create: jest.fn(async ({ data }) => ({ id: 'o1', ...data })),
         findUnique: jest.fn().mockResolvedValue({ id: 'o1' }),
       },
