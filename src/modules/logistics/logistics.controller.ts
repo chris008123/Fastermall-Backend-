@@ -139,6 +139,15 @@ export class LogisticsController {
    * check the caller is the one who accepted the delivery (the partner for
    * food, the admin for marketplace and laundry).
    */
+  // A food delivery failed after the rider paid the restaurant: an admin pays
+  // that money back into the rider's balance after checking.
+  @Roles(StaffRole.ADMIN)
+  @UseInterceptors(IdempotencyInterceptor)
+  @Post('admin/deliveries/:id/reimburse-restaurant-payment')
+  reimburseRestaurantPayment(@Param('id') id: string, @CurrentUser() user: Caller) {
+    return this.logisticsService.adminReimburseVendorPayment(id, user.userId);
+  }
+
   @UseInterceptors(IdempotencyInterceptor)
   @Patch('deliveries/:id/status')
   updateStatus(

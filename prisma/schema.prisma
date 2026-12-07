@@ -446,6 +446,12 @@ model Delivery {
   deliveryCodeEncrypted   String?
   // Why the partner (or admin) marked it FAILED, when they said.
   failureReason           String?
+  // Food: what the rider paid the restaurant at PAY_VENDOR (the order's food
+  // total), paid back into their balance on delivery, or after an admin's
+  // check if the delivery failed (decided 4 Dec 2026).
+  vendorPaidAmount        Decimal?                @db.Decimal(10, 2)
+  vendorPaidAt            DateTime?
+  vendorReimbursedAt      DateTime?
   laundryOrder            LaundryOrder?           @relation(fields: [laundryOrderId], references: [id])
   order                   Order?                  @relation(fields: [orderId], references: [id])
   partner                 DeliveryPartnerProfile? @relation(fields: [partnerId], references: [id])

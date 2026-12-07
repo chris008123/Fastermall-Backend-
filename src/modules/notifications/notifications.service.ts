@@ -450,20 +450,30 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   // A partner (or admin) gave up on a delivery. The order is left as it is,
   // so every admin is told to cancel, refund or send it out again.
   @OnEvent('delivery.failed')
-  async onDeliveryFailed(event: { deliveryId: string; orderId?: string; laundryOrderId?: string; reason?: string }) {
+  async onDeliveryFailed(event: {
+    deliveryId: string;
+    orderId?: string;
+    laundryOrderId?: string;
+    reason?: string;
+    vendorPaidAmount?: string;
+  }) {
     const ref = shortRef(event.orderId ?? event.laundryOrderId ?? event.deliveryId);
     const why = event.reason ? ` Reason: ${event.reason}` : ' No reason was given.';
+    const paid = event.vendorPaidAmount
+      ? ` The rider says they paid the restaurant GH₵ ${Number(event.vendorPaidAmount).toFixed(2)}: check, then pay it back to them.`
+      : '';
     await this.safely(() =>
       this.broadcast(
         'ADMIN',
         'Delivery failed',
-        `The delivery for ${event.laundryOrderId ? 'laundry order' : 'order'} ${ref} was marked failed.${why} Cancel, refund or send it out again.`,
+        `The delivery for ${event.laundryOrderId ? 'laundry order' : 'order'} ${ref} was marked failed.${why} Cancel, refund or send it out again.${paid}`,
         {
           type: 'DELIVERY_FAILED',
           data: {
             deliveryId: event.deliveryId,
             ...(event.orderId ? { orderId: event.orderId } : {}),
             ...(event.laundryOrderId ? { laundryOrderId: event.laundryOrderId } : {}),
+            ...(event.vendorPaidAmount ? { vendorPaidAmount: event.vendorPaidAmount } : {}),
           },
         },
       ),

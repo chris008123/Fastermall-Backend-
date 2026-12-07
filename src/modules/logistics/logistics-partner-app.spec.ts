@@ -125,6 +125,17 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
       expect(tx.delivery.updateMany).toHaveBeenLastCalledWith({ where: { id: 'd1', status: 'PAY_VENDOR' }, data: { status: 'PICKED_UP' } });
     });
 
+    it('PAY_VENDOR records what the rider paid the restaurant (food total, no delivery fee)', async () => {
+      prisma.delivery.findUnique.mockResolvedValue({
+        ...delivery('EN_ROUTE_TO_PICKUP'),
+        order: { type: 'FOOD', payment: PAID, totalAmount: '57.50', deliveryFee: '7.50' },
+      });
+      await svc.updateStatus('d1', dto('PAY_VENDOR'), 's1');
+      const data = tx.delivery.updateMany.mock.calls.at(-1)[0].data;
+      expect(data).toMatchObject({ status: 'PAY_VENDOR', vendorPaidAt: expect.any(Date) });
+      expect(String(data.vendorPaidAmount)).toBe('50');
+    });
+
     it('PAY_VENDOR is skippable, so older app versions keep working', async () => {
       prisma.delivery.findUnique.mockResolvedValue(delivery('EN_ROUTE_TO_PICKUP'));
       await expect(svc.updateStatus('d1', dto('PICKED_UP'), 's1')).resolves.toBeDefined();
@@ -227,6 +238,14 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
       prisma.delivery.findUnique.mockResolvedValue(job());
       await expect(svc.verifyDeliveryCode('d1', '123456', 's1')).resolves.toMatchObject({ status: 'DELIVERED' });
       expect(tx.driverEarning.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('pays back what the rider paid the restaurant, on top of the delivery pay', async () => {
+      prisma.delivery.findUnique.mockResolvedValue(job({ vendorPaidAmount: '50.00', vendorReimbursedAt: null }));
+      await svc.verifyDeliveryCode('d1', '123456', 's1');
+      expect(tx.driverEarning.create).toHaveBeenCalledTimes(2);
+      expect(tx.driverEarning.create.mock.calls[1][0].data).toMatchObject({ partnerId: 'p1', note: 'Restaurant paid for delivery d1' });
+      expect(tx.delivery.updateMany).toHaveBeenCalledWith({ where: { id: 'd1', vendorReimbursedAt: null }, data: { vendorReimbursedAt: expect.any(Date) } });
     });
 
     it('rejects a job that has not been picked up yet', async () => {

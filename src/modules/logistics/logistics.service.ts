@@ -85,6 +85,34 @@ function isRunByAdmin(delivery: {
   return delivery.order?.type !== OrderType.FOOD;
 }
 
+// What a rider pays the restaurant: the food order's total without the
+// delivery fee (items and options, priced on the server at checkout).
+export function vendorPaymentFor(order: { totalAmount: unknown; deliveryFee: unknown }) {
+  return new Prisma.Decimal(String(order.totalAmount)).minus(new Prisma.Decimal(String(order.deliveryFee ?? 0)));
+}
+
+/**
+ * Adds what the rider paid the restaurant to their balance, at most once
+ * (the conditional update on vendorReimbursedAt). Returns whether it did.
+ */
+export async function reimburseVendorPayment(
+  tx: Prisma.TransactionClient,
+  delivery: { id: string; partnerId: string | null; vendorPaidAmount?: unknown },
+): Promise<boolean> {
+  if (!delivery.partnerId || delivery.vendorPaidAmount == null) return false;
+  const amount = new Prisma.Decimal(String(delivery.vendorPaidAmount));
+  if (amount.lte(0)) return false;
+  const claimed = await tx.delivery.updateMany({
+    where: { id: delivery.id, vendorReimbursedAt: null },
+    data: { vendorReimbursedAt: new Date() },
+  });
+  if (claimed.count === 0) return false;
+  await tx.driverEarning.create({
+    data: { partnerId: delivery.partnerId, amount, note: `Restaurant paid for delivery ${delivery.id}` },
+  });
+  return true;
+}
+
 const DEFAULT_MAX_ACTIVE_FOOD_DELIVERIES = 3;
 
 // Read on each claim so the limit can be changed through the environment.
@@ -764,6 +792,9 @@ export class LogisticsService {
               },
             });
           }
+
+          // Pay back what the rider paid the restaurant, once.
+          await reimburseVendorPayment(tx, delivery);
         }
 
         return updated;
@@ -776,6 +807,34 @@ export class LogisticsService {
     );
 
     return stripDeliverySecrets(verified);
+  }
+
+  /**
+   * A food delivery failed after the rider paid the restaurant. Fastermall
+   * covers it (decided 4 Dec 2026, to confirm), but only once an admin has
+   * checked: there is no handover code to prove the food was bought. Adds
+   * what the rider paid to their balance, once.
+   */
+  async adminReimburseVendorPayment(deliveryId: string, adminId: string) {
+    const delivery = await this.prisma.delivery.findUnique({ where: { id: deliveryId } });
+    if (!delivery) throw new NotFoundException('Delivery not found');
+    if (delivery.vendorPaidAmount == null || !delivery.partnerId) {
+      throw new ConflictException({
+        message: 'No restaurant payment was recorded by a rider on this delivery.',
+        code: 'NO_VENDOR_PAYMENT',
+      });
+    }
+    if (delivery.status !== DeliveryStatus.FAILED) {
+      throw new ConflictException({
+        message: 'Only failed deliveries are paid back by hand; delivered ones are paid back automatically.',
+        code: 'DELIVERY_NOT_FAILED',
+      });
+    }
+    const done = await this.prisma.$transaction((tx) => reimburseVendorPayment(tx, delivery));
+    if (!done) {
+      throw new ConflictException({ message: 'The rider has already been paid back for this.', code: 'ALREADY_REIMBURSED' });
+    }
+    return { deliveryId, reimbursed: String(delivery.vendorPaidAmount), reimbursedBy: adminId };
   }
 
   /**
@@ -799,6 +858,8 @@ export class LogisticsService {
               type: true,
               amountDueOnDelivery: true,
               balancePayment: { select: { status: true } },
+              totalAmount: true,
+              deliveryFee: true,
             },
           },
         },
@@ -852,6 +913,16 @@ export class LogisticsService {
     }
     const failureReason = dto.status === DeliveryStatus.FAILED ? dto.reason || null : undefined;
 
+    // A rider paying the restaurant: record what they paid (the food total,
+    // worked out on the server) so it can be paid back into their balance.
+    const vendorPaid =
+      dto.status === DeliveryStatus.PAY_VENDOR &&
+      delivery.partnerId &&
+      delivery.order?.type === OrderType.FOOD &&
+      delivery.order.totalAmount != null
+        ? { vendorPaidAmount: vendorPaymentFor(delivery.order), vendorPaidAt: new Date() }
+        : {};
+
     const orderStatusMap: Partial<
       Record<DeliveryStatus, OrderStatus>
     > = {
@@ -885,6 +956,7 @@ export class LogisticsService {
             data: {
               status: dto.status,
               ...(failureReason !== undefined ? { failureReason } : {}),
+              ...vendorPaid,
             },
           });
 
@@ -941,6 +1013,8 @@ export class LogisticsService {
         orderId: delivery.orderId ?? undefined,
         laundryOrderId: delivery.laundryOrderId ?? undefined,
         reason: failureReason ?? undefined,
+        // The rider paid the restaurant: an admin decides whether to pay it back.
+        vendorPaidAmount: delivery.vendorPaidAmount && !delivery.vendorReimbursedAt ? String(delivery.vendorPaidAmount) : undefined,
       });
     }
 
