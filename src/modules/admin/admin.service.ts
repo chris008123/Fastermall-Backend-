@@ -37,6 +37,15 @@ const MAX_PAGE_SIZE = 100;
 
 // Who a delivery is with: a partner (food) or the admin who accepted it
 // (marketplace / laundry). Names only.
+// Delivery fields only admins see: why it failed, and what a rider paid a
+// restaurant (food), so a failed one can be checked and paid back.
+const DELIVERY_ADMIN_FIELDS = {
+  failureReason: true,
+  vendorPaidAmount: true,
+  vendorPaidAt: true,
+  vendorReimbursedAt: true,
+} as const;
+
 const DELIVERY_PEOPLE = {
   partner: {
     select: {
@@ -61,7 +70,7 @@ const ORDER_INCLUDE = {
     },
   },
   payment: true,
-  delivery: { select: { ...SAFE_DELIVERY_SELECT, ...DELIVERY_PEOPLE } },
+  delivery: { select: { ...SAFE_DELIVERY_SELECT, ...DELIVERY_PEOPLE, ...DELIVERY_ADMIN_FIELDS } },
 } satisfies Prisma.OrderInclude;
 
 const LAUNDRY_INCLUDE = {
@@ -69,7 +78,7 @@ const LAUNDRY_INCLUDE = {
   vendor: { select: { id: true, name: true } },
   items: true,
   payment: true,
-  delivery: { select: { ...SAFE_DELIVERY_SELECT, ...DELIVERY_PEOPLE } },
+  delivery: { select: { ...SAFE_DELIVERY_SELECT, ...DELIVERY_PEOPLE, ...DELIVERY_ADMIN_FIELDS } },
 } satisfies Prisma.LaundryOrderInclude;
 
 export interface Paged<T> {
@@ -211,7 +220,7 @@ export class AdminService {
         delivery: {
           select: {
             ...SAFE_DELIVERY_SELECT,
-            ...DELIVERY_PEOPLE,
+            ...DELIVERY_PEOPLE, ...DELIVERY_ADMIN_FIELDS,
             statusEvents: { orderBy: { createdAt: 'asc' } },
           },
         },
@@ -252,7 +261,7 @@ export class AdminService {
           where,
           select: {
             ...SAFE_DELIVERY_SELECT,
-            ...DELIVERY_PEOPLE,
+            ...DELIVERY_PEOPLE, ...DELIVERY_ADMIN_FIELDS,
             order: {
               select: {
                 id: true,

@@ -126,6 +126,21 @@ describe('AdminService lists', () => {
     for (const secret of SECRET_FIELDS) expect(SAFE_DELIVERY_SELECT).not.toHaveProperty(secret);
   });
 
+  it('admins see why a delivery failed and what a rider paid the restaurant', async () => {
+    const { svc, prisma } = setup();
+    await svc.listOrders({});
+    await svc.getOrder('o1');
+    await svc.listDeliveries({});
+    const selects = [
+      prisma.order.findMany.mock.calls[0][0].include.delivery.select,
+      prisma.order.findUnique.mock.calls[0][0].include.delivery.select,
+      prisma.delivery.findMany.mock.calls[0][0].select,
+    ];
+    for (const sel of selects) {
+      for (const k of ['failureReason', 'vendorPaidAmount', 'vendorPaidAt', 'vendorReimbursedAt']) expect(sel).toHaveProperty(k, true);
+    }
+  });
+
   it('getOrder finds any customer\'s order and 404s on a missing one', async () => {
     const { svc, prisma } = setup();
     await expect(svc.getOrder('o1')).resolves.toEqual({ id: 'o1' });
