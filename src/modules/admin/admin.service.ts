@@ -29,6 +29,8 @@ const NEEDS_REFUND: Prisma.PaymentWhereInput = {
     { order: { is: { status: 'CANCELLED', feeForfeited: false } } },
     // Items of a marketplace commitment order, paid on delivery.
     { balanceOrder: { is: { status: 'CANCELLED' } } },
+    // A laundry order the customer cancelled before collection.
+    { laundryOrder: { is: { status: 'CANCELLED' } } },
   ],
 };
 

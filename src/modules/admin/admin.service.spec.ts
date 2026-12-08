@@ -91,6 +91,7 @@ describe('AdminService lists', () => {
       OR: [
         { order: { is: { status: 'CANCELLED', feeForfeited: false } } },
         { balanceOrder: { is: { status: 'CANCELLED' } } },
+        { laundryOrder: { is: { status: 'CANCELLED' } } },
       ],
     });
     await svc.listPayments({ needsRefund: false });
