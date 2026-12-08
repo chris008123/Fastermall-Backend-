@@ -23,6 +23,8 @@ describe('LogisticsService — food-only rule for delivery partners', () => {
       deliveryPartnerProfile: {
         findUnique: jest.fn().mockResolvedValue({ id: 'p1', staffUserId: 's1' }),
       },
+      // withPartnerEarning: what was paid for delivered food jobs.
+      driverEarning: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(),
     };
     svc = new LogisticsService(prisma, new EventEmitter2());

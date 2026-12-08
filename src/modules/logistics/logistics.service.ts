@@ -227,6 +227,48 @@ export class LogisticsService {
   }
 
   /**
+   * Adds `partnerEarning` to food deliveries: what the rider is paid for the
+   * delivery itself, as a two-decimal string. This is the admin's flat amount
+   * (partnerEarningPerDelivery), not the delivery fee the customer paid, so
+   * the app must show this and never the fee. Once delivered it is the amount
+   * that was really added to the balance; a failed delivery pays nothing.
+   * Marketplace and laundry deliveries are done by admins and carry no pay.
+   */
+  private async withPartnerEarning<
+    T extends {
+      id: string;
+      status: DeliveryStatus;
+      partnerId?: string | null;
+      order?: { type?: OrderType | string | null } | null;
+    },
+  >(rows: T[]): Promise<(T & { partnerEarning?: string })[]> {
+    const isFood = (d: T) => d.order?.type === OrderType.FOOD;
+    if (!rows.some(isFood)) return rows;
+
+    const money = (v: unknown) => new Prisma.Decimal(String(v)).toFixed(2);
+    const current = money(this.settings ? await this.settings.get('partnerEarningPerDelivery') : 15);
+
+    const delivered = rows.filter((d) => isFood(d) && d.status === DeliveryStatus.DELIVERED && d.partnerId);
+    const paid = new Map<string, string>();
+    if (delivered.length) {
+      const earnings = await this.prisma.driverEarning.findMany({
+        where: {
+          partnerId: { in: [...new Set(delivered.map((d) => d.partnerId as string))] },
+          note: { in: delivered.map((d) => `Delivery ${d.id}`) },
+        },
+        select: { note: true, amount: true },
+      });
+      for (const e of earnings) if (e.note) paid.set(e.note, money(e.amount));
+    }
+
+    return rows.map((d) => {
+      if (!isFood(d)) return d;
+      if (d.status === DeliveryStatus.FAILED) return { ...d, partnerEarning: '0.00' };
+      return { ...d, partnerEarning: paid.get(`Delivery ${d.id}`) ?? current };
+    });
+  }
+
+  /**
    * One delivery, with its stage history. An admin can open any delivery (for
    * support). A partner can open their own, or a food job that is still
    * waiting to be taken (so tapping a "new delivery" push can open it).
@@ -253,7 +295,7 @@ export class LogisticsService {
       if (!mine && !open) throw new NotFoundException('Delivery not found');
     }
 
-    return this.withStageHistory(delivery);
+    return (await this.withPartnerEarning([this.withStageHistory(delivery)]))[0];
   }
 
   /**
@@ -429,7 +471,7 @@ export class LogisticsService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
 
-    const safe = rows.map((d) => stripDeliverySecrets(d));
+    const safe = await this.withPartnerEarning(rows.map((d) => stripDeliverySecrets(d)));
     return query.limit || query.cursor ? toPage(safe, query.limit ?? 20) : safe;
   }
 
@@ -588,7 +630,7 @@ export class LogisticsService {
     // Lets Notifications remove the other partners' now-stale job alerts.
     this.events.emit('delivery.claimed', { deliveryId, staffUserId: userId });
 
-    return this.withStageHistory(claimed);
+    return (await this.withPartnerEarning([this.withStageHistory(claimed)]))[0];
   }
 
   async verifyDeliveryCode(
@@ -615,7 +657,7 @@ export class LogisticsService {
           id: deliveryId,
         },
         include: {
-          order: { select: { customerId: true } },
+          order: { select: { customerId: true, type: true } },
           laundryOrder: { select: { customerId: true } },
         },
       });
@@ -806,7 +848,10 @@ export class LogisticsService {
       delivery.order?.customerId ?? delivery.laundryOrder?.customerId,
     );
 
-    return stripDeliverySecrets(verified);
+    // `verified` carries no order, so the type comes from the row read above.
+    const safe = stripDeliverySecrets(verified);
+    const [{ partnerEarning }] = await this.withPartnerEarning([{ ...safe, order: delivery.order }]);
+    return partnerEarning === undefined ? safe : { ...safe, partnerEarning };
   }
 
   /**
@@ -1018,7 +1063,7 @@ export class LogisticsService {
       });
     }
 
-    return this.withStageHistory(result);
+    return (await this.withPartnerEarning([this.withStageHistory(result)]))[0];
   }
 
   /**
@@ -1156,7 +1201,7 @@ export class LogisticsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
-    const shaped = rows.map((d) => this.withStageHistory(d));
+    const shaped = await this.withPartnerEarning(rows.map((d) => this.withStageHistory(d)));
 
     // No paging asked for: the plain array the app already understands.
     return query.limit || query.cursor ? toPage(shaped, query.limit ?? 20) : shaped;
