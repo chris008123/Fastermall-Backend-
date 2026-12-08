@@ -11,6 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { LaundryStatus } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
+import { PaymentsService } from '../payments/payments.service';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -66,6 +67,7 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     private readonly addresses: AddressesService,
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly payments?: PaymentsService,
   ) {}
 
   /** The current time. A method so tests can pin it. */
@@ -414,6 +416,86 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
+  /**
+   * The customer cancels their own laundry order (POST
+   * /laundry/orders/:id/cancel). Allowed until the clothes are collected:
+   * the order is still PICKUP_REQUESTED and no rider has picked them up. A
+   * rider already on the way is told. What was paid online is refunded
+   * automatically; if the provider refuses, the order stays cancelled and the
+   * payment is left SUCCESSFUL for an admin to refund (`refund:
+   * "PENDING_ADMIN"`), the same as marketplace and food orders.
+   */
+  async cancelByCustomer(id: string, userId: string) {
+    const order = await this.prisma.laundryOrder.findFirst({
+      where: { id, customerId: userId },
+      include: { payment: true, delivery: true },
+    });
+    if (!order) throw new NotFoundException('Laundry order not found');
+
+    const collected = !!order.delivery && !['ASSIGNED', 'EN_ROUTE_TO_PICKUP', 'FAILED'].includes(order.delivery.status);
+    if (order.status !== LaundryStatus.PICKUP_REQUESTED || collected) {
+      throw new ConflictException({
+        message:
+          order.status === LaundryStatus.CANCELLED
+            ? 'This laundry order is already cancelled'
+            : 'Your laundry has already been collected, so it can’t be cancelled in the app. Contact support for help.',
+        code: 'ORDER_NOT_CANCELLABLE',
+      });
+    }
+
+    let takenBy: string | null = null;
+    const cancelled = await this.prisma.$transaction(async (tx) => {
+      const flipped = await tx.laundryOrder.updateMany({
+        where: { id, status: LaundryStatus.PICKUP_REQUESTED },
+        data: { status: LaundryStatus.CANCELLED },
+      });
+      if (flipped.count !== 1) return false;
+      // Only a pickup not yet made; one picked up meanwhile stops the cancel.
+      const stopped = await tx.delivery.updateMany({
+        where: { laundryOrderId: id, status: { in: ['ASSIGNED', 'EN_ROUTE_TO_PICKUP'] } },
+        data: { status: 'FAILED', failureReason: 'Cancelled by the customer before collection' },
+      });
+      const delivery = await tx.delivery.findUnique({
+        where: { laundryOrderId: id },
+        select: { status: true, claimedByStaffId: true, partner: { select: { staffUserId: true } } },
+      });
+      if (delivery && delivery.status !== 'FAILED') throw new ConflictException({
+        message: 'Your laundry has just been collected, so it can’t be cancelled in the app. Contact support for help.',
+        code: 'ORDER_NOT_CANCELLABLE',
+      });
+      if (stopped.count === 1) takenBy = delivery?.partner?.staffUserId ?? delivery?.claimedByStaffId ?? null;
+      return true;
+    });
+    if (!cancelled) {
+      throw new ConflictException({ message: 'This order just changed. Refresh and try again.', code: 'ORDER_CHANGED' });
+    }
+    if (takenBy && order.delivery) {
+      this.events.emit('delivery.cancelled', { deliveryId: order.delivery.id, laundryOrderId: id, staffUserId: takenBy });
+    }
+
+    const fresh = await this.prisma.laundryOrder.findUnique({ where: { id } });
+    if (fresh) this.events.emit('laundry.status.updated', { ...fresh, cancelledByCustomer: true });
+
+    let refund: 'NOT_PAID' | 'REFUNDED' | 'PENDING_ADMIN' = 'NOT_PAID';
+    if (order.payment?.status === 'SUCCESSFUL') {
+      try {
+        if (!this.payments) throw new Error('Payments unavailable');
+        await this.payments.refund(order.payment.id, `customer:${userId}`, 'Laundry cancelled by the customer');
+        refund = 'REFUNDED';
+      } catch (error) {
+        this.logger.warn(`Laundry ${id}: automatic refund failed, left for an admin (${(error as Error).message})`);
+        refund = 'PENDING_ADMIN';
+        this.events.emit('order.refund.failed', {
+          laundryOrderId: id,
+          paymentId: order.payment.id,
+          amount: String(order.payment.amount),
+          reason: (error as Error).message,
+        });
+      }
+    }
+    return { id, status: LaundryStatus.CANCELLED, refund };
+  }
+
   // Staff only: moves an order through the pickup -> wash -> deliver pipeline.
   // Laundry staff can only move their own vendor's orders.
   async updateStatus(id: string, dto: UpdateLaundryStatusDto, requester?: LaundryRequester) {
@@ -421,7 +503,7 @@ export class LaundryService implements OnModuleInit, OnModuleDestroy {
     if (requester) await this.assertCanSee(order, requester);
     if (order.status === LaundryStatus.CANCELLED) {
       throw new ConflictException({
-        message: 'This laundry order was cancelled because it was not paid.',
+        message: 'This laundry order was cancelled.',
         code: 'LAUNDRY_ORDER_CANCELLED',
       });
     }

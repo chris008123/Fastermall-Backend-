@@ -58,6 +58,13 @@ export class LaundryController {
     return this.laundryService.findMyOrders(user.userId, query.take);
   }
 
+  // The customer cancels their own order before the clothes are collected.
+  @UseGuards(CustomerGuard)
+  @Post('orders/:id/cancel')
+  cancel(@CurrentUser() user: { userId: string }, @Param('id') id: string) {
+    return this.laundryService.cancelByCustomer(id, user.userId);
+  }
+
   @Get('orders/:id')
   findOne(
     @CurrentUser() user: { userId: string; role?: string },

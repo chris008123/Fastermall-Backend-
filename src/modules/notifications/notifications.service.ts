@@ -231,8 +231,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   @OnEvent('laundry.status.updated')
-  async onLaundryStatusUpdated(order: { customerId: string; id: string; status: string; pickupMode?: string | null }) {
-    const copy = laundryStatusCopy(order.status, shortRef(order.id), order.pickupMode);
+  async onLaundryStatusUpdated(order: {
+    customerId: string;
+    id: string;
+    status: string;
+    pickupMode?: string | null;
+    cancelledByCustomer?: boolean;
+  }) {
+    const copy = order.cancelledByCustomer
+      ? { title: 'Laundry order cancelled', body: `You cancelled laundry order ${shortRef(order.id)}. Anything you paid is being refunded.` }
+      : laundryStatusCopy(order.status, shortRef(order.id), order.pickupMode);
     if (!copy) return; // an internal step: shown on the tracking timeline only
     await this.notifyCustomer(order.customerId, {
       ...copy,
@@ -483,13 +491,19 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   // A customer cancelled a paid order and the automatic refund was refused.
   // Every admin is told so someone refunds it by hand.
   @OnEvent('order.refund.failed')
-  async onOrderRefundFailed(event: { orderId: string; paymentId: string; amount: string }) {
+  async onOrderRefundFailed(event: { orderId?: string; laundryOrderId?: string; paymentId: string; amount: string }) {
+    const what = event.laundryOrderId ? `Laundry order ${shortRef(event.laundryOrderId)}` : `Order ${shortRef(event.orderId!)}`;
     await this.safely(() =>
       this.broadcast(
         'ADMIN',
         'Refund needed',
-        `Order ${shortRef(event.orderId)} was cancelled by the customer but the automatic refund of GH₵ ${Number(event.amount).toFixed(2)} failed. Refund it in Payments.`,
-        { type: 'REFUND_NEEDED', data: { orderId: event.orderId, paymentId: event.paymentId } },
+        `${what} was cancelled by the customer but the automatic refund of GH₵ ${Number(event.amount).toFixed(2)} failed. Refund it in Payments.`,
+        {
+          type: 'REFUND_NEEDED',
+          data: event.laundryOrderId
+            ? { laundryOrderId: event.laundryOrderId, paymentId: event.paymentId }
+            : { orderId: event.orderId ?? '', paymentId: event.paymentId },
+        },
       ),
     );
   }
