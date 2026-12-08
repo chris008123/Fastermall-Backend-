@@ -1,0 +1,43 @@
+# Questions for Gideon
+
+Written 8 Dec 2026. Four features can't be built until these are answered. Each question has a suggested answer: if it is right, "yes" is enough.
+
+---
+
+## 1. Sizes for marketplace products (XL, XXL…)
+
+**Today:** a product has one price and one stock count. There are no sizes.
+
+1. **Which products have sizes?** Suggested: any product the admin chooses, and the admin types that product's own list (S, M, L, XL for a shirt; 40, 41, 42 for shoes).
+2. **Is stock counted per size?** For example 3 left in XL and 0 in M, so M shows as sold out. Suggested: yes. The alternative is one stock count for the whole product, which is simpler but lets a customer order a size that isn't there.
+3. **Can a size cost more?** For example XXL is GH₵ 5 more. Suggested: no, every size costs the same.
+4. **Must the customer choose a size before adding to the cart?** Suggested: yes, for every product that has sizes.
+5. **Can the customer change the size after ordering?** Suggested: no. They cancel and order again while the order can still be cancelled.
+
+## 2. Paying for a pre-order
+
+**Today:** the customer asks for something, an admin answers with a price and a date, and the customer accepts or declines. Accepting only records the agreement. Nothing is paid and no delivery is created.
+
+6. **Deposit or full payment?** Suggested: full payment. If a deposit, what share (for example half), and is the rest paid on delivery?
+7. **When must they pay?** Suggested: straight after accepting, and the quote lapses if it isn't paid within 48 hours.
+8. **If the customer cancels after paying, what do they get back?** Suggested: everything, until an admin marks the order as "being made". After that, nothing (or the deposit is kept).
+9. **If Fastermall can't deliver it, or is late?** Suggested: a full refund if Fastermall cancels. For lateness, the customer may cancel for a full refund once the promised date has passed.
+10. **How does it reach the customer?** Suggested: like a marketplace order. An admin delivers it, the customer picks a delivery window when it is ready, and the normal delivery fee is added to the quoted price.
+
+## 3. Rider pay
+
+**Today:** a rider earns a flat amount per completed food delivery (GH₵ 15, an admin can change it). The rider pays the restaurant from their own money and is paid back the food total. The customer pays whatever delivery fee the restaurant has set.
+
+11. **Is the flat amount right when the customer's delivery fee is different?** If a restaurant's delivery fee is GH₵ 8, the customer pays 8 and the rider still earns 15, so Fastermall covers the other 7. Suggested: decide between (a) keep the flat amount, or (b) the rider earns the delivery fee the customer paid.
+12. **Should customers rate the rider after a delivery?** Suggested: yes, 1 to 5 stars, optional, and the rider sees only their average.
+13. **If yes, does a low rating lead to anything?** Suggested: nothing automatic. Admins can see it and decide.
+14. **Will riders keep paying restaurants from their own money?** Suggested: yes for now. The alternative is Fastermall paying restaurants itself, which needs agreed payment times with each restaurant.
+
+## 4. Choosing a design at normal checkout
+
+**Today:** a product can have designs, each with a name, a photo and a price difference. A customer can only ask for a design through a pre-order. In the normal cart they buy the plain product.
+
+15. **Should a customer be able to pick a design and buy it straight away?** Suggested: yes, for designs that are in stock.
+16. **Is stock counted per design?** Suggested: yes. A design with no stock shows a "pre-order" button instead of "add to cart".
+17. **Is the price the product price plus the design's difference?** That is how designs are priced today. Suggested: yes.
+18. **When a product has both designs and sizes, does the customer choose both?** For example "red, XL". Suggested: yes, and stock is counted for each pair. This is the most work of everything here, so say if designs and sizes never appear on the same product.
