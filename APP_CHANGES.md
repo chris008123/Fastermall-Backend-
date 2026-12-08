@@ -264,7 +264,7 @@ Most of these have since been built. Drop the workaround once the app uses the r
 | Customer | Product photos | **Built** (Product images, 2.2) |
 | Customer | Offers push channel | **Built**: promotion announcements respect the phone's announcements switch |
 | Partner | R1b failure reason | **Built** (Dec 2026): send `{ status: "FAILED", reason }` |
-| Partner | R3 pay per delivery | **Decided**: a flat amount the admin sets (`partnerEarningPerDelivery`, default GH₵ 15) |
+| Partner | R3 pay per delivery | **Decided**: a flat amount the admin sets (`partnerEarningPerDelivery`, default GH₵ 15). Each food delivery carries it as `partnerEarning` (8 Dec 2026): show that, never `order.deliveryFee` |
 | Partner | R4 `vendorPayoutAmount`, reimbursements, customer ratings | Not built: keep local values |
 | Partner | R5 / 11 support tickets for staff | **Built** (see `PARTNER_APP_INTEGRATION.md`) |
 | Partner | 1 account deletion and data export | **Built** (Dec 2026) |

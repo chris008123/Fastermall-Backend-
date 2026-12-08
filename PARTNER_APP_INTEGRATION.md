@@ -58,6 +58,8 @@ Base path: `/api/v1`. Every success is wrapped as `{ "success": true, "data": ..
 
 **List options** (both lists): `?status=DELIVERED` or a comma list, `?limit=20&cursor=…` (answer becomes `{items,nextCursor}`), and on `me/deliveries` `?updatedSince=<X-Server-Time of last answer>` (merge the changed jobs by id). With none of these the answer is the same array as before. Responses carry `ETag`, so send `If-None-Match` on the 30-second refresh and a 304 costs almost nothing.
 
+Each food job has `partnerEarning` (added 8 Dec 2026): what the rider is paid for the delivery itself, as a two-decimal string such as `"15.00"`. It is the admin's flat amount, **not** `order.deliveryFee` (that is what the customer paid). Show `partnerEarning` as the rider's earning and never the fee. Once delivered it is the amount really added to the balance; a failed delivery has `"0.00"`.
+
 Each job has `stageHistory: [{stage, at}]`. The timeline should read from it instead of keeping `PAY_VENDOR` only on the phone. Partners no longer receive the handover code hash.
 
 ---
