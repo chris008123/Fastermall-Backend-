@@ -205,6 +205,9 @@ model Product {
   images           ProductImage[]
   // Designs / variations the customer can pick when pre-ordering.
   variants         ProductVariant[]
+  // Sizes (S, M, XL; 40, 41...), each with its own stock. Empty for a product
+  // without sizes. When there are sizes, `stock` above is their total.
+  sizes            ProductSize[]
   // Customers may request this product made to order (see PreOrderRequest).
   allowsPreOrder   Boolean            @default(false)
   // Usual days from accepting a quote to delivery, shown in the app.
@@ -344,8 +347,31 @@ model OrderItem {
   // time: [{ groupId, groupName, optionId, name, price, quantity }]. The
   // unitPrice above already includes these. Null for plain items.
   selectedOptions Json?
+  // Marketplace: the size the customer chose, and its name copied at order
+  // time (kept if an admin later removes the size). Null without sizes.
+  sizeId          String?
+  sizeLabel       String?
+  size            ProductSize? @relation(fields: [sizeId], references: [id], onDelete: SetNull)
 
   @@map("order_items")
+}
+
+// One size of a marketplace product (decided 9 Dec 2026): its own stock,
+// the product's price. Names are unique per product, ignoring case (checked
+// in MarketplaceService.setSizes).
+model ProductSize {
+  id         String      @id @default(uuid())
+  productId  String
+  label      String
+  stock      Int         @default(0)
+  sortOrder  Int         @default(0)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([productId, sortOrder])
+  @@map("product_sizes")
 }
 
 model LaundryCatalogItem {
