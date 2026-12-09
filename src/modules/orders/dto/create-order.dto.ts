@@ -35,6 +35,12 @@ export class OrderItemInput {
   @IsString()
   menuItemId?: string;
 
+  // Marketplace: the size chosen, required when the product has sizes
+  // (GET /marketplace/products/:id -> sizes).
+  @IsOptional()
+  @IsString()
+  sizeId?: string;
+
   @IsInt()
   @Min(1)
   @Max(100)

@@ -306,7 +306,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   ) {
     const merged = new Map<
       string,
-      { productId?: string; menuItemId?: string; quantity: number; options?: OptionChoice[] }
+      { productId?: string; menuItemId?: string; sizeId?: string; quantity: number; options?: OptionChoice[] }
     >();
     for (const item of items) {
       const id = item[key];
@@ -316,8 +316,16 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       if (key === 'productId' && item.options?.length) {
         throw new BadRequestException('Marketplace products have no options');
       }
-      const lk = key === 'menuItemId' ? lineKey(id, item.options) : id;
-      const line = merged.get(lk) ?? { [key]: id, quantity: 0, options: item.options };
+      if (key === 'menuItemId' && item.sizeId) {
+        throw new BadRequestException('Food items have no sizes');
+      }
+      // Two sizes of one product are two lines; the same size twice is one.
+      const lk = key === 'menuItemId' ? lineKey(id, item.options) : `${id}|${item.sizeId ?? ''}`;
+      const line =
+        merged.get(lk) ??
+        (key === 'productId'
+          ? { productId: id, ...(item.sizeId ? { sizeId: item.sizeId } : {}), quantity: 0 }
+          : { menuItemId: id, quantity: 0, options: item.options });
       line.quantity += item.quantity;
       if (line.quantity > MAX_LINE_QUANTITY) {
         throw new BadRequestException(
@@ -381,6 +389,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
     let lineItems: {
       productId?: string;
+      sizeId?: string;
+      sizeLabel?: string;
       menuItemId?: string;
       quantity: number;
       unitPrice: number;
@@ -405,6 +415,32 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           throw new NotFoundException(
             `Product ${item.productId} not found`,
           );
+        }
+
+        // Sizes: the customer must pick one of the product's own sizes, and
+        // that size must have enough left. Every size costs the product price.
+        const sizes = (product as { sizes?: { id: string; label: string; stock: number }[] }).sizes ?? [];
+        if (sizes.length || item.sizeId) {
+          if (!item.sizeId) {
+            throw new BadRequestException({ message: `Choose a size for ${product.name}`, code: 'SIZE_REQUIRED' });
+          }
+          const size = sizes.find((s) => s.id === item.sizeId);
+          if (!size) {
+            throw new BadRequestException({ message: `That size of ${product.name} is no longer available`, code: 'SIZE_NOT_FOUND' });
+          }
+          if (size.stock < item.quantity) {
+            throw new BadRequestException({
+              message: size.stock > 0 ? `Only ${size.stock} left of ${product.name} in ${size.label}` : `${product.name} in ${size.label} has sold out`,
+              code: 'SIZE_OUT_OF_STOCK',
+            });
+          }
+          return {
+            productId: product.id,
+            sizeId: size.id,
+            sizeLabel: size.label,
+            quantity: item.quantity,
+            unitPrice: Number(product.price),
+          };
         }
 
         if (product.stock < item.quantity) {
@@ -511,6 +547,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       dto.type === OrderType.MARKETPLACE
         ? lineItems.map((item) => ({
             productId: item.productId as string,
+            ...(item.sizeId ? { sizeId: item.sizeId } : {}),
             quantity: item.quantity,
           }))
         : [];
@@ -1099,7 +1136,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     order: {
       id: string;
       type: OrderType;
-      items: { productId: string | null; quantity: number }[];
+      items: { productId: string | null; sizeId?: string | null; sizeLabel?: string | null; quantity: number }[];
     },
     allowedFrom: OrderStatus[],
   ): Promise<boolean> {
@@ -1126,7 +1163,16 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
       if (order.type === OrderType.MARKETPLACE) {
         for (const item of order.items) {
-          if (item.productId) {
+          if (item.productId && (item.sizeId || item.sizeLabel)) {
+            // A size goes back to that size and to the product total. A size
+            // an admin has removed since (sizeId cleared) has nowhere to go.
+            const back = item.sizeId
+              ? await tx.productSize.updateMany({ where: { id: item.sizeId }, data: { stock: { increment: item.quantity } } })
+              : { count: 0 };
+            if (back.count === 1) {
+              await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } });
+            }
+          } else if (item.productId) {
             await tx.product.update({
               where: { id: item.productId },
               data: { stock: { increment: item.quantity } },
