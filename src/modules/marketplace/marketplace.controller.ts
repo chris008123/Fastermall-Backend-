@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ListProductsQueryDto } from './dto/list-products-query.dto';
+import { SetSizesDto } from './dto/set-sizes.dto';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../shared/guards/roles.guard';
 import { Roles } from '../../shared/decorators/roles.decorator';
@@ -68,6 +70,14 @@ export class MarketplaceController {
     @Body() dto: UpdateProductDto,
   ) {
     return this.marketplaceService.updateProduct(id, dto);
+  }
+
+  // The product's sizes, each with its own stock (admins). Replaces the list.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(StaffRole.ADMIN)
+  @Put('products/:id/sizes')
+  setSizes(@Param('id') id: string, @Body() dto: SetSizesDto) {
+    return this.marketplaceService.setSizes(id, dto.sizes);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

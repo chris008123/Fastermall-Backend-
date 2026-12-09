@@ -31,7 +31,31 @@ const PRODUCT_INCLUDE = {
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     select: { id: true, name: true, description: true, priceDelta: true, imageUrl: true, sortOrder: true },
   },
+  // Sizes in display order, each with its own stock. Empty without sizes.
+  sizes: {
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true, label: true, stock: true },
+  },
 } satisfies Prisma.ProductInclude;
+
+export const MAX_SIZES = 30;
+const MAX_SIZE_LABEL = 20;
+
+export interface SizeInput {
+  /** An existing size to keep (renamed or restocked); leave out for a new one. */
+  id?: string;
+  label: string;
+  stock: number;
+}
+
+/** A stock line: a product, and the size when the product has sizes. */
+export interface StockLine {
+  productId: string;
+  sizeId?: string | null;
+  quantity: number;
+}
+
+const sizeError = (message: string, code: string) => new BadRequestException({ message, code });
 
 // Every sort ends with id so pages never overlap or skip products that tie.
 function productOrderBy(
@@ -210,7 +234,17 @@ export class MarketplaceService {
   }
 
   async updateProduct(id: string, dto: UpdateProductDto) {
-    await this.findOneProduct(id);
+    const product = await this.prisma.product.findUnique({ where: { id } });
+    if (!product) throw new NotFoundException('Product not found');
+
+    // With sizes, the product's stock is the total of its sizes: change the
+    // sizes instead. The same number back is fine (forms send every field).
+    if (dto.stock !== undefined && dto.stock !== product.stock && (await this.prisma.productSize.count({ where: { productId: id } })) > 0) {
+      throw new BadRequestException({
+        message: 'This product has sizes, so its stock is set per size.',
+        code: 'STOCK_IS_PER_SIZE',
+      });
+    }
 
     return this.prisma.product.update({
       where: { id },
@@ -239,6 +273,58 @@ export class MarketplaceService {
           in: ids,
         },
       },
+      include: { sizes: { select: { id: true, label: true, stock: true } } },
+    });
+  }
+
+  /**
+   * Admin: replaces a product's sizes with `sizes`, in that order. Sizes with
+   * an id are kept (renamed or restocked), new ones are added, and any left
+   * out are removed (orders keep the size's name). The product's stock
+   * becomes the total. An empty list turns sizes off; the product then keeps
+   * its last total as its own stock.
+   */
+  async setSizes(productId: string, sizes: SizeInput[]) {
+    const product = await this.prisma.product.findUnique({ where: { id: productId } });
+    if (!product) throw new NotFoundException('Product not found');
+
+    if (sizes.length > MAX_SIZES) throw sizeError(`A product can have at most ${MAX_SIZES} sizes.`, 'TOO_MANY_SIZES');
+    const clean = sizes.map((s) => ({ ...s, label: s.label.trim().replace(/\s+/g, ' ').toUpperCase() }));
+    const seen = new Set<string>();
+    for (const s of clean) {
+      if (!s.label || s.label.length > MAX_SIZE_LABEL) {
+        throw sizeError(`Each size needs a name of 1 to ${MAX_SIZE_LABEL} characters.`, 'SIZE_LABEL_INVALID');
+      }
+      if (seen.has(s.label)) throw sizeError(`The size ${s.label} is listed twice.`, 'SIZE_DUPLICATE');
+      seen.add(s.label);
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.productSize.findMany({ where: { productId }, select: { id: true } });
+      const existingIds = new Set(existing.map((e) => e.id));
+      for (const s of clean) {
+        if (s.id && !existingIds.has(s.id)) throw new NotFoundException({ message: 'Size not found', code: 'SIZE_NOT_FOUND' });
+      }
+
+      const kept = new Set(clean.filter((s) => s.id).map((s) => s.id as string));
+      const removed = [...existingIds].filter((id) => !kept.has(id));
+      if (removed.length) await tx.productSize.deleteMany({ where: { productId, id: { in: removed } } });
+
+      for (const [sortOrder, s] of clean.entries()) {
+        const data = { label: s.label, stock: s.stock, sortOrder };
+        if (s.id) await tx.productSize.update({ where: { id: s.id }, data });
+        else await tx.productSize.create({ data: { productId, ...data } });
+      }
+
+      if (clean.length) {
+        await tx.product.update({ where: { id: productId }, data: { stock: clean.reduce((n, s) => n + s.stock, 0) } });
+      }
+
+      return tx.productSize.findMany({
+        where: { productId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true, label: true, stock: true, sortOrder: true },
+      });
     });
   }
 
@@ -247,9 +333,21 @@ export class MarketplaceService {
    * is left at the moment of the update, so two orders racing for the last
    * unit can't both win and stock can't go negative.
    */
-  async reserveStock(items: { productId: string; quantity: number }[]) {
+  async reserveStock(items: StockLine[]) {
     await this.prisma.$transaction(async (tx) => {
-      for (const { productId, quantity } of items) {
+      for (const { productId, sizeId, quantity } of items) {
+        if (sizeId) {
+          // The size must have enough; the product total then goes down too.
+          const fromSize = await tx.productSize.updateMany({
+            where: { id: sizeId, productId, stock: { gte: quantity } },
+            data: { stock: { decrement: quantity } },
+          });
+          if (fromSize.count !== 1) {
+            throw new BadRequestException({ message: 'That size has sold out. Choose another size.', code: 'SIZE_OUT_OF_STOCK' });
+          }
+          await tx.product.updateMany({ where: { id: productId }, data: { stock: { decrement: quantity } } });
+          continue;
+        }
         const taken = await tx.product.updateMany({
           where: { id: productId, stock: { gte: quantity } },
           data: { stock: { decrement: quantity } },
@@ -261,14 +359,16 @@ export class MarketplaceService {
     });
   }
 
-  async releaseStock(items: { productId: string; quantity: number }[]) {
-    await this.prisma.$transaction(
-      items.map(({ productId, quantity }) =>
-        this.prisma.product.update({
-          where: { id: productId },
-          data: { stock: { increment: quantity } },
-        }),
-      ),
-    );
+  async releaseStock(items: StockLine[]) {
+    await this.prisma.$transaction(async (tx) => {
+      for (const { productId, sizeId, quantity } of items) {
+        if (sizeId) {
+          // A size removed in the meantime has nothing to give back to.
+          const back = await tx.productSize.updateMany({ where: { id: sizeId }, data: { stock: { increment: quantity } } });
+          if (back.count !== 1) continue;
+        }
+        await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantity } } });
+      }
+    });
   }
 }
