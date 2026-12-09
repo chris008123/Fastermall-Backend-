@@ -15,7 +15,7 @@ export class InitializePaymentDto {
   laundryOrderId?: string;
 
   // ORDER (default): what is due at checkout. BALANCE: a marketplace
-  // commitment order's items, paid on delivery (Mobile Money only for now).
+  // commitment order's items, paid on delivery (Mobile Money or card).
   @IsOptional()
   @IsIn(['ORDER', 'BALANCE'])
   purpose?: 'ORDER' | 'BALANCE';
