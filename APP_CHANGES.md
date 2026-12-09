@@ -944,3 +944,23 @@ Replaces "agree to lose what is owed" from 3 Dec.
 - New error: 400 `NO_PAYOUT_DESTINATION` when they are owed money but have no mobile money number saved. `CASH_OUT_PENDING` no longer blocks a request; `BALANCE_REMAINING` is no longer returned to partners.
 - **Delivery app:** drop the "I agree to lose GH₵ X" step. Instead say: "You are owed GH₵ X. We'll pay it to your mobile money number; your account is deleted once it's paid."
 - **Admin console:** `GET /admin/partners/deletion-requests` rows add `balanceOwedPesewas`. The deletion preview adds `balanceOwedPesewas` and lists unpaid money as a blocker; `consequences.balanceLostPesewas` is always 0. Deleting at once while money is owed: 409 `BALANCE_REMAINING`.
+
+## 9 Dec 2026: sizes for marketplace products
+
+Decided: any product an admin chooses gets its own list of sizes; **stock is counted per size**; **every size costs the product's price**; the customer **must pick a size**; a size can't be changed after ordering (cancel and order again).
+
+**Customer app**
+- `GET /marketplace/products` and `/marketplace/products/:id` add `sizes: [{ id, label, stock }]` in display order. Empty means the product has no sizes and works as before.
+- For a product with sizes, `stock` is the total of its sizes. A size with `stock: 0` is sold out: show it but don't let it be picked.
+- The product screen must ask for a size before "Add to cart" when `sizes` is not empty. The cart keeps one line per product **and size**.
+- `POST /orders` (MARKETPLACE): each item adds `sizeId`. Errors (400): `SIZE_REQUIRED` (no size for a product that has sizes), `SIZE_NOT_FOUND` (the size was removed, or the product has none), `SIZE_OUT_OF_STOCK` (the message says how many are left). Show the message and send the customer back to the product.
+- Order items add `sizeId` and `sizeLabel` (e.g. `"XL"`). Show `sizeLabel` next to the product name in the cart, checkout and order screens. `sizeLabel` stays even if an admin later removes the size.
+
+**Admin console**
+- `PUT /marketplace/products/:id/sizes { sizes: [{ id?, label, stock }] }` replaces the list, in the order given. Keep a size's `id` when renaming or restocking it; leave `id` out for a new one; sizes left out are removed. `[]` turns sizes off. Returns the saved list. Labels are stored in capitals, 1–20 characters, unique per product; at most 30 sizes. Errors: 400 `SIZE_LABEL_INVALID`, `SIZE_DUPLICATE`, `TOO_MANY_SIZES`; 404 `SIZE_NOT_FOUND`.
+- While a product has sizes, its stock is set per size: `PATCH /marketplace/products/:id` with a different `stock` gives 400 `STOCK_IS_PER_SIZE` (sending the same number back is fine).
+- Order detail items carry `sizeLabel`: show it on packing and delivery screens.
+
+**Stock**: checkout takes stock from the chosen size and the product total together; cancelling, refusing or an unpaid order expiring puts it back to both.
+
+Migration `20261209090000_product_sizes` (a new table and two nullable columns on `order_items`).

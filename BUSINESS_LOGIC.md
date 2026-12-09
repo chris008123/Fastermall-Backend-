@@ -37,6 +37,10 @@ Customers and staff are separate account tables with separate logins (`identity/
   - a price and a stock count;
   - up to 5 photos, which an admin can crop on upload;
   - optional designs (variants) and a rating;
+  - optional **sizes** (S, M, XL; 40, 41, 42), set by an admin per product (decided 9 Dec 2026):
+    - each size has **its own stock**, and the product's stock is their total;
+    - every size costs **the product's price**;
+    - the customer **must pick a size**, and can't change it after ordering (cancel and order again);
   - a **weight class**, `massClass`: NORMAL, MEDIUM or HEAVY. An admin sets it, and it defaults to NORMAL.
 - **Checkout**
   - Lines for the same product are merged.
@@ -303,7 +307,6 @@ If the settings table can't be read, the defaults are used, so ordering never st
 - Paying for an accepted pre-order quote: **paused**; the owner is confirming the rules with Gideon (4 Dec 2026).
 - Partner app items R4: vendor payout amounts, reimbursements, customer ratings. The owner is confirming with Gideon (4 Dec 2026).
 - Picking a product design in normal checkout: the owner is asking Gideon (4 Dec 2026).
-- **Sizes for marketplace products** (for example XL, XXL), set by an admin and chosen at checkout: wanted (4 Dec 2026), not built yet.
 - Wallet, loyalty points, email/SMS notifications, Nsano, a separate delivery price and vendor integration: **paused** (4 Dec 2026).
 - Two-factor login (skipped for now).
 - The December migrations need a run on a copy of the database before going live.
