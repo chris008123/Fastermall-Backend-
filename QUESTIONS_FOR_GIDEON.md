@@ -14,6 +14,13 @@ Written 8 Dec 2026. Four features can't be built until these are answered. Each 
 4. **Must the customer choose a size before adding to the cart?** Suggested: yes, for every product that has sizes.
 5. **Can the customer change the size after ordering?** Suggested: no. They cancel and order again while the order can still be cancelled.
 
+**Answered (decided and built 9 Dec 2026, on the suggested answers):**
+1. Any product the admin chooses, each with its own list of sizes (up to 30).
+2. Yes. Stock is counted per size, the product's stock is their total, and a size with none left shows as sold out.
+3. No. Every size costs the product's price.
+4. Yes. A product with sizes can't go in the cart without one.
+5. No. They cancel and order again; cancelling puts that size's stock back.
+
 ## 2. Paying for a pre-order
 
 **Today:** the customer asks for something, an admin answers with a price and a date, and the customer accepts or declines. Accepting only records the agreement. Nothing is paid and no delivery is created.
