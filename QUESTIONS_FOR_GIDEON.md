@@ -31,6 +31,13 @@ Written 8 Dec 2026. Four features can't be built until these are answered. Each 
 9. **If Fastermall can't deliver it, or is late?** Suggested: a full refund if Fastermall cancels. For lateness, the customer may cancel for a full refund once the promised date has passed.
 10. **How does it reach the customer?** Suggested: like a marketplace order. An admin delivers it, the customer picks a delivery window when it is ready, and the normal delivery fee is added to the quoted price.
 
+**Answered (decided 12 Dec 2026, not built yet): pre-orders work like commitment orders.**
+6. The customer pays a **commitment fee** now and the quoted price **on delivery** (Mobile Money or card). When quoting, the admin picks the weight class (NORMAL, MEDIUM or HEAVY); the fee follows the same table and seasonal discount as marketplace orders. This applies **always**, even when the marketplace commitment switch is off.
+7. The fee is paid after accepting the quote. If it isn't paid within **48 hours**, the quote lapses.
+8. Customer cancels: the fee is **kept** (anything else paid is refunded), as with commitment orders.
+9. Fastermall cancels or can't deliver: the fee and anything paid are refunded automatically. **Lateness alone doesn't change this**: a customer who cancels after the 3 days still loses the fee.
+10. Delivered **within 3 days of paying the fee** (this replaces the quote's date). The customer picks a delivery window within those 3 days; an admin delivers.
+
 ## 3. Rider pay
 
 **Today:** a rider earns a flat amount per completed food delivery (GH₵ 15, an admin can change it). The rider pays the restaurant from their own money and is paid back the food total. The customer pays whatever delivery fee the restaurant has set.

@@ -86,7 +86,7 @@ Customers and staff are separate account tables with separate logins (`identity/
 - **Pre-orders** (`preorders/`)
   - The customer asks for a product design or something fully custom.
   - An admin quotes a price and a date, and the customer accepts or declines.
-  - **Paying for an accepted quote is not built** (decision pending).
+  - **Paying for an accepted quote is not built yet.** Decided 12 Dec 2026: it works like a commitment order. The fee is set by the weight class the admin picks when quoting, and it is paid within 48 hours of accepting. The quoted price is paid on delivery. Delivery is within 3 days of paying the fee, in a window the customer picks. If the customer cancels, even after the 3 days, the fee is kept. If Fastermall cancels, everything is refunded. This always applies, whatever `marketplaceCommitmentEnabled` says. Details: `QUESTIONS_FOR_GIDEON.md` questions 6-10.
 
 ### 2.2 Food
 
@@ -304,7 +304,7 @@ If the settings table can't be read, the defaults are used, so ordering never st
 
 ## 8. Still open
 
-- Paying for an accepted pre-order quote: **paused**; the owner is confirming the rules with Gideon (4 Dec 2026).
+- Paying for an accepted pre-order quote: rules decided 12 Dec 2026 (section 2.1), not built yet.
 - Partner app items R4: vendor payout amounts, reimbursements, customer ratings. The owner is confirming with Gideon (4 Dec 2026).
 - Picking a product design in normal checkout: the owner is asking Gideon (4 Dec 2026).
 - Wallet, loyalty points, email/SMS notifications, Nsano, a separate delivery price and vendor integration: **paused** (4 Dec 2026).
