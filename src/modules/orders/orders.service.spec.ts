@@ -387,7 +387,7 @@ describe('OrdersService cancel and expiry restock', () => {
 
   it('expires stale unpaid orders and restocks them', async () => {
     const { svc, prisma, tx } = txSetup(1);
-    prisma.order.findMany.mockResolvedValue([order]);
+    prisma.order.findMany.mockResolvedValueOnce([order]).mockResolvedValueOnce([]);
     const n = await svc.expireUnpaidOrders();
     expect(n).toBe(1);
     expect(tx.product.update).toHaveBeenCalledTimes(1);

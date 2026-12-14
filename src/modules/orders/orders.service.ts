@@ -16,6 +16,7 @@ import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { DeliveryStatus, MassClass, OrderStatus, OrderType, Prisma } from '@prisma/client';
 import { commitmentFee } from './commitment';
 import { assertBalancePaid } from './balance-gate';
+import { PREORDER_DELIVERY_WITHIN_MS, PREORDER_PAY_GRACE_MS, PREORDER_PAY_WITHIN_MS } from '../preorders/preorder-payment';
 import { PrismaService } from '../../database/prisma.service';
 import { MarketplaceService } from '../marketplace/marketplace.service';
 import { FoodService } from '../food/food.service';
@@ -262,7 +263,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   /** Refuses a new order while the customer already has too many unpaid ones. */
   private async assertUnpaidOrderRoom(customerId: string) {
     const limit = this.config.get<number>('orders.maxUnpaidOrders') ?? DEFAULT_MAX_UNPAID_ORDERS;
-    const open = await this.prisma.order.count({ where: { customerId, ...AWAITING_PAYMENT } });
+    // Pre-order orders have their own 48-hour limit and don't count here.
+    const open = await this.prisma.order.count({ where: { customerId, preOrderId: null, ...AWAITING_PAYMENT } });
     if (open >= limit) {
       throw new ConflictException({
         message: `You already have ${open} order${open === 1 ? '' : 's'} waiting for payment. Pay for or cancel one before placing another.`,
@@ -615,29 +617,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         dto.type === OrderType.FOOD ||
         dto.type === OrderType.MARKETPLACE
       ) {
-        const deliveryCode = randomInt(100000, 1000000).toString();
-
-        const deliveryCodeHash = await bcrypt.hash(
-          deliveryCode,
-          10,
-        );
-
-        const deliveryCodeEncrypted =
-          encryptDeliveryCode(deliveryCode);
-
-        // Not announced yet: riders hear about it once the order is paid
-        // (LogisticsService.handlePaymentSuccessful).
-        await this.prisma.delivery.create({
-          data: {
-            orderId: order.id,
-            status: 'ASSIGNED',
-            // Stored for a future map; never returned (see delivery-secrets).
-            dropoffLat: savedAddress?.lat ?? undefined,
-            dropoffLng: savedAddress?.lng ?? undefined,
-            deliveryCodeHash,
-            deliveryCodeEncrypted,
-          },
-        });
+        await this.createDeliveryRow(order.id, savedAddress);
       }
 
       orderWithDelivery = await this.prisma.order.findUnique({
@@ -747,8 +727,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   // The window the customer chose, if it is one they were offered.
-  private async pickWindow(start: string | undefined): Promise<DeliveryWindow> {
-    const offered = await this.bookableWindows();
+  private async pickWindow(start: string | undefined, latestStart?: Date): Promise<DeliveryWindow> {
+    const offered = (await this.bookableWindows()).filter((w) => !latestStart || w.start.getTime() <= latestStart.getTime());
     if (offered.length === 0) {
       throw new ConflictException({
         message: 'There are no delivery times available right now. Please try again later.',
@@ -1136,6 +1116,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     order: {
       id: string;
       type: OrderType;
+      // Pre-order orders are made to order, never taken from stock.
+      preOrderId?: string | null;
       items: { productId: string | null; sizeId?: string | null; sizeLabel?: string | null; quantity: number }[];
     },
     allowedFrom: OrderStatus[],
@@ -1161,7 +1143,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         data: { status: 'FAILED' },
       });
 
-      if (order.type === OrderType.MARKETPLACE) {
+      if (order.type === OrderType.MARKETPLACE && !order.preOrderId) {
         for (const item of order.items) {
           if (item.productId && (item.sizeId || item.sizeLabel)) {
             // A size goes back to that size and to the product total. A size
@@ -1206,6 +1188,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     const stale = await this.prisma.order.findMany({
       where: {
         status: OrderStatus.PENDING,
+        // Pre-order orders lapse on their own clock (below).
+        preOrderId: null,
         OR: [
           {
             createdAt: { lt: idleCutoff },
@@ -1241,6 +1225,153 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     if (cancelled > 0) {
       this.logger.log(`Expired ${cancelled} unpaid order(s) and returned their stock`);
     }
-    return cancelled;
+    return cancelled + (await this.expireUnpaidPreOrders(now));
+  }
+
+  /**
+   * Accepted pre-orders whose fee was not paid in time (48 hours after
+   * accepting, or by the window's start if sooner, plus a short grace for a
+   * payment still going through): the order is cancelled and the quote lapses.
+   */
+  async expireUnpaidPreOrders(now = new Date()): Promise<number> {
+    const graceNow = now.getTime() - PREORDER_PAY_GRACE_MS;
+    const stale = await this.prisma.order.findMany({
+      where: {
+        status: OrderStatus.PENDING,
+        preOrderId: { not: null },
+        OR: [{ payment: { is: null } }, { payment: { is: { status: { not: 'SUCCESSFUL' } } } }],
+        AND: [
+          {
+            OR: [
+              { createdAt: { lt: new Date(graceNow - PREORDER_PAY_WITHIN_MS) } },
+              { deliveryWindowStart: { lt: new Date(graceNow) } },
+            ],
+          },
+        ],
+      },
+      include: { items: true, preOrder: { select: { id: true, customerId: true } } },
+      take: 200,
+    });
+
+    let lapsed = 0;
+    for (const order of stale) {
+      if (!(await this.cancelAndRestock(order, [OrderStatus.PENDING]))) continue;
+      lapsed++;
+      if (!order.preOrder) continue;
+      const moved = await this.prisma.preOrderRequest.updateMany({
+        where: { id: order.preOrder.id, status: 'ACCEPTED' },
+        data: { status: 'EXPIRED' },
+      });
+      if (moved.count === 1) {
+        this.events.emit('preorder.status.updated', {
+          requestId: order.preOrder.id,
+          customerId: order.preOrder.customerId,
+          status: 'EXPIRED',
+        });
+      }
+    }
+    if (lapsed > 0) this.logger.log(`Lapsed ${lapsed} unpaid pre-order(s)`);
+    return lapsed;
+  }
+
+  // ───────── Pre-orders (see preorders/preorder-payment.ts) ─────────
+
+  /** The windows a pre-order can be delivered in: bookable now, starting within 3 days. */
+  async getPreOrderWindows() {
+    const latest = this.now().getTime() + PREORDER_DELIVERY_WITHIN_MS;
+    return {
+      windows: (await this.bookableWindows()).filter((w) => w.start.getTime() <= latest).map(presentWindow),
+    };
+  }
+
+  /**
+   * The customer accepts a quote: in one step the request becomes ACCEPTED
+   * and its commitment order is made. The order's one line is the quoted
+   * price (paid on delivery) and its delivery fee is the commitment fee
+   * fixed when quoting (paid now). No stock is taken.
+   */
+  async createPreOrderOrder(
+    customerId: string,
+    input: {
+      preOrderId: string;
+      productId: string | null;
+      quotedPrice: number;
+      fee: number;
+      description: string;
+      addressId?: string;
+      addressLabel?: string;
+      deliveryWindowStart?: string;
+      notes?: string;
+    },
+  ) {
+    await this.settings?.assertOrderingOpen();
+
+    const savedAddress = input.addressId ? await this.addresses.getOwned(customerId, input.addressId) : null;
+    const addressLabel = savedAddress ? formatAddressLabel(savedAddress) : input.addressLabel?.trim();
+    if (!addressLabel) {
+      throw new BadRequestException({ message: 'Choose where to deliver it', code: 'ADDRESS_REQUIRED' });
+    }
+
+    const window = await this.pickWindow(input.deliveryWindowStart, new Date(this.now().getTime() + PREORDER_DELIVERY_WITHIN_MS));
+    const { capacity } = await this.windowRules();
+
+    const price = Math.round(input.quotedPrice * 100) / 100;
+    const fee = Math.round(input.fee * 100) / 100;
+    const note = [`Pre-order: ${input.description}`.slice(0, 300), input.notes?.trim()].filter(Boolean).join('\n');
+
+    const order = await this.prisma.$transaction(async (tx) => {
+      if (capacity > 0) await this.assertRoomInWindow(tx, window.start, capacity);
+      // Only from QUOTED, so two taps (or a new quote meanwhile) can't make two orders.
+      const accepted = await tx.preOrderRequest.updateMany({
+        where: { id: input.preOrderId, customerId, status: 'QUOTED' },
+        data: { status: 'ACCEPTED', decidedAt: this.now() },
+      });
+      if (accepted.count !== 1) {
+        throw new ConflictException({ message: 'This quote just changed. Refresh and try again.', code: 'PREORDER_CHANGED' });
+      }
+      return tx.order.create({
+        data: {
+          customerId,
+          type: OrderType.MARKETPLACE,
+          preOrderId: input.preOrderId,
+          totalAmount: Math.round(price * 100 + fee * 100) / 100,
+          deliveryFee: fee,
+          amountDueOnDelivery: price,
+          vendorName: 'Fastermall pre-order',
+          addressLabel,
+          notes: note,
+          items: { create: [{ productId: input.productId, quantity: 1, unitPrice: price }] },
+          deliveryWindowStart: window.start,
+          deliveryWindowEnd: window.end,
+          originalWindowStart: window.start,
+        },
+      });
+    });
+
+    await this.createDeliveryRow(order.id, savedAddress);
+    const full = await this.prisma.order.findUnique({
+      where: { id: order.id },
+      include: { items: { include: { product: true, menuItem: true } }, payment: true, delivery: { select: SAFE_DELIVERY_SELECT } },
+    });
+    this.events.emit('order.created', full);
+    return full ? withDeliveryWindow(full) : full;
+  }
+
+  // The delivery record (with its hashed and encrypted code). Not announced
+  // yet: riders hear about it once the order is paid
+  // (LogisticsService.handlePaymentSuccessful).
+  private async createDeliveryRow(orderId: string, savedAddress: { lat?: number | null; lng?: number | null } | null) {
+    const deliveryCode = randomInt(100000, 1000000).toString();
+    await this.prisma.delivery.create({
+      data: {
+        orderId,
+        status: 'ASSIGNED',
+        // Stored for a future map; never returned (see delivery-secrets).
+        dropoffLat: savedAddress?.lat ?? undefined,
+        dropoffLng: savedAddress?.lng ?? undefined,
+        deliveryCodeHash: await bcrypt.hash(deliveryCode, 10),
+        deliveryCodeEncrypted: encryptDeliveryCode(deliveryCode),
+      },
+    });
   }
 }
