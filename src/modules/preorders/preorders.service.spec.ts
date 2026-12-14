@@ -35,9 +35,18 @@ function setup(request: any = null) {
     removeFromBucket: jest.fn().mockResolvedValue(undefined),
   };
   const events = { emit: jest.fn() };
-  const svc = new PreOrdersService(prisma, storage as any, { get: () => undefined } as any, events as any);
+  const orders = {
+    createPreOrderOrder: jest.fn().mockResolvedValue({ id: 'o1' }),
+    cancelByCustomer: jest.fn().mockResolvedValue({ id: 'o1', status: 'CANCELLED', refund: 'NOT_PAID', deliveryFeeKept: '30' }),
+    updateStatus: jest.fn().mockResolvedValue({ id: 'o1', status: 'CANCELLED' }),
+    getPreOrderWindows: jest.fn().mockResolvedValue({ windows: [] }),
+  };
+  const settings = {
+    getAll: jest.fn().mockResolvedValue({ commitmentFeeNormal: 15, commitmentFeeMedium: 30, commitmentFeeHeavy: 50, commitmentDiscountPercent: 10 }),
+  };
+  const svc = new PreOrdersService(prisma, storage as any, { get: () => undefined } as any, orders as any, events as any, settings as any);
   (svc as any).now = () => NOW;
-  return { svc, prisma, storage, events };
+  return { svc, prisma, storage, events, orders };
 }
 
 describe('customer: making a request', () => {
@@ -123,36 +132,97 @@ describe('customer: reference photos (private)', () => {
 });
 
 describe('quote -> accept/decline -> fulfil', () => {
-  it('admin quotes (or re-quotes) a price and a future date; the customer is told', async () => {
+  it('admin quotes (or re-quotes) a price and a weight class, which fixes the fee; the customer is told', async () => {
     const { svc, prisma, events } = setup({ id: 'pre1', customerId: 'c1', status: 'SUBMITTED' });
-    await svc.quote('pre1', { price: 450, estimatedDate: '2026-11-25T00:00:00Z', note: 'Leather from Kumasi' });
+    await svc.quote('pre1', { price: 450, massClass: 'MEDIUM', estimatedDate: '2026-11-25T00:00:00Z', note: 'Leather from Kumasi' });
     const call = prisma.preOrderRequest.updateMany.mock.calls[0][0];
     expect(call.where).toEqual({ id: 'pre1', status: { in: ['SUBMITTED', 'QUOTED'] } });
-    expect(call.data).toMatchObject({ status: 'QUOTED', estimatedDate: new Date('2026-11-25T00:00:00Z'), quotedAt: NOW, adminNote: 'Leather from Kumasi' });
+    expect(call.data).toMatchObject({ status: 'QUOTED', massClass: 'MEDIUM', estimatedDate: new Date('2026-11-25T00:00:00Z'), quotedAt: NOW, adminNote: 'Leather from Kumasi' });
     expect(String(call.data.quotedPrice)).toBe('450');
-    expect(events.emit).toHaveBeenCalledWith('preorder.quoted', expect.objectContaining({ requestId: 'pre1', customerId: 'c1', price: 450 }));
+    // MEDIUM 30 less the 10% seasonal discount.
+    expect(String(call.data.commitmentFee)).toBe('27');
+    expect(events.emit).toHaveBeenCalledWith('preorder.quoted', expect.objectContaining({ requestId: 'pre1', customerId: 'c1', price: 450, fee: 27 }));
 
     await expect(svc.quote('pre1', { price: 450, estimatedDate: '2026-11-01T00:00:00Z' })).rejects.toMatchObject({ response: { code: 'INVALID_DATE' } });
   });
 
-  it('the customer accepts or declines only a quoted request', async () => {
-    const quoted = setup({ id: 'pre1', customerId: 'c1', status: 'QUOTED' });
-    await quoted.svc.accept('c1', 'pre1');
-    expect(quoted.prisma.preOrderRequest.updateMany.mock.calls[0][0]).toMatchObject({ where: { status: { in: ['QUOTED'] } }, data: { status: 'ACCEPTED', decidedAt: NOW } });
+  it('a quote needs no date (delivery is within 3 days of paying); without a class it is NORMAL', async () => {
+    const { svc, prisma } = setup({ id: 'pre1', customerId: 'c1', status: 'SUBMITTED' });
+    await svc.quote('pre1', { price: 120 });
+    const data = prisma.preOrderRequest.updateMany.mock.calls[0][0].data;
+    expect(data).toMatchObject({ massClass: 'NORMAL', estimatedDate: null });
+    expect(String(data.commitmentFee)).toBe('13.5');
+  });
+
+  it('accepting makes the commitment order (fee now, the quoted price on delivery)', async () => {
+    const quoted = setup({ id: 'pre1', customerId: 'c1', status: 'QUOTED', quotedPrice: 450, commitmentFee: 27, massClass: 'MEDIUM', productId: 'shoe', description: 'Black sneakers' });
+    await quoted.svc.accept('c1', 'pre1', { addressId: 'a1', deliveryWindowStart: '2026-11-12T10:00:00.000Z', notes: 'Call me' });
+    expect(quoted.orders.createPreOrderOrder).toHaveBeenCalledWith('c1', {
+      preOrderId: 'pre1', productId: 'shoe', quotedPrice: 450, fee: 27, description: 'Black sneakers',
+      addressId: 'a1', addressLabel: undefined, deliveryWindowStart: '2026-11-12T10:00:00.000Z', notes: 'Call me',
+    });
     expect(quoted.events.emit).toHaveBeenCalledWith('preorder.customer.decided', { requestId: 'pre1', customerId: 'c1', status: 'ACCEPTED' });
 
+    // A quote sent before fees existed: the fee is worked out now (NORMAL).
+    const old = setup({ id: 'pre1', customerId: 'c1', status: 'QUOTED', quotedPrice: 100, commitmentFee: null, massClass: null, productId: null, description: 'x' });
+    await old.svc.accept('c1', 'pre1', { addressLabel: 'Hall 3, room 12' });
+    expect(old.orders.createPreOrderOrder.mock.calls[0][1]).toMatchObject({ fee: 13.5, productId: null, addressLabel: 'Hall 3, room 12' });
+  });
+
+  it('the customer accepts or declines only a quoted request', async () => {
+    const quoted = setup({ id: 'pre1', customerId: 'c1', status: 'QUOTED', quotedPrice: 450, commitmentFee: 27 });
     await quoted.svc.decline('c1', 'pre1', 'Too expensive');
-    expect(quoted.prisma.preOrderRequest.updateMany.mock.calls[1][0].data).toMatchObject({ status: 'DECLINED', customerNote: 'Too expensive' });
+    expect(quoted.prisma.preOrderRequest.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'DECLINED', customerNote: 'Too expensive' });
 
     const notYet = setup({ id: 'pre1', customerId: 'c1', status: 'SUBMITTED' });
     await expect(notYet.svc.accept('c1', 'pre1')).rejects.toMatchObject({ response: { code: 'INVALID_PREORDER_STATUS' } });
-    expect(notYet.prisma.preOrderRequest.updateMany).not.toHaveBeenCalled();
+    expect(notYet.orders.createPreOrderOrder).not.toHaveBeenCalled();
+    await expect(notYet.svc.deliveryWindows('c1', 'pre1')).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('the customer can cancel before accepting, not after', async () => {
+  it('the customer cancels before accepting; after, through the order (the paid fee is kept)', async () => {
     await expect(setup({ id: 'pre1', customerId: 'c1', status: 'SUBMITTED' }).svc.cancel('c1', 'pre1')).resolves.toBeDefined();
     await expect(setup({ id: 'pre1', customerId: 'c1', status: 'QUOTED' }).svc.cancel('c1', 'pre1')).resolves.toBeDefined();
-    await expect(setup({ id: 'pre1', customerId: 'c1', status: 'ACCEPTED' }).svc.cancel('c1', 'pre1')).rejects.toBeInstanceOf(ConflictException);
+
+    const accepted = setup({ id: 'pre1', customerId: 'c1', status: 'ACCEPTED', order: { id: 'o1', status: 'CONFIRMED', createdAt: NOW } });
+    await expect(accepted.svc.cancel('c1', 'pre1', 'Changed my mind')).resolves.toMatchObject({ deliveryFeeKept: '30' });
+    expect(accepted.orders.cancelByCustomer).toHaveBeenCalledWith('o1', 'c1');
+    expect(accepted.prisma.preOrderRequest.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'pre1', status: 'ACCEPTED' }, data: expect.objectContaining({ status: 'CANCELLED', customerNote: 'Changed my mind' }) }),
+    );
+
+    // Being made already: the order refuses, so the request stays.
+    const making = setup({ id: 'pre1', customerId: 'c1', status: 'ACCEPTED', order: { id: 'o1', status: 'PREPARING', createdAt: NOW } });
+    making.orders.cancelByCustomer.mockRejectedValue(new ConflictException('being prepared'));
+    await expect(making.svc.cancel('c1', 'pre1')).rejects.toBeInstanceOf(ConflictException);
+    expect(making.prisma.preOrderRequest.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'pre1', status: 'ACCEPTED' } }));
+  });
+
+  it('admin cancelling an accepted pre-order cancels its order (everything refunded); completion follows the order', async () => {
+    const withOrder = setup({ id: 'pre1', customerId: 'c1', status: 'ACCEPTED', order: { id: 'o1', status: 'CONFIRMED', createdAt: NOW } });
+    await withOrder.svc.adminSetStatus('pre1', { status: 'CANCELLED', note: 'Supplier closed' });
+    expect(withOrder.orders.updateStatus).toHaveBeenCalledWith('o1', { status: 'CANCELLED' });
+    await expect(withOrder.svc.adminSetStatus('pre1', { status: 'FULFILLED' })).rejects.toMatchObject({ response: { code: 'PREORDER_FOLLOWS_ORDER' } });
+
+    const sync = setup({ id: 'pre1', customerId: 'c1', status: 'ACCEPTED' });
+    await sync.svc.syncWithOrders();
+    const calls = sync.prisma.preOrderRequest.updateMany.mock.calls.map((c: any[]) => c[0]);
+    expect(calls).toEqual([
+      { where: { status: 'ACCEPTED', order: { is: { status: 'DELIVERED' } } }, data: { status: 'FULFILLED' } },
+      { where: { status: 'ACCEPTED', order: { is: { status: { in: ['CANCELLED', 'REFUNDED'] } } } }, data: { status: 'CANCELLED' } },
+    ]);
+  });
+
+  it('shows the order and when its fee must be paid by', async () => {
+    const createdAt = new Date('2026-11-11T10:00:00Z');
+    const { svc } = setup({
+      id: 'pre1', customerId: 'c1', status: 'ACCEPTED',
+      order: { id: 'o1', status: 'PENDING', createdAt, deliveryWindowStart: new Date('2026-11-12T16:00:00Z'), deliveryWindowEnd: new Date('2026-11-12T18:00:00Z'), payment: { status: 'PENDING' }, balancePayment: null },
+    });
+    const p: any = await svc.findMine('c1', 'pre1');
+    // The window starts before the 48 hours are up, so that is the deadline.
+    expect(p.order).toMatchObject({ id: 'o1', paymentStatus: 'PENDING', payBy: '2026-11-12T16:00:00.000Z' });
+    expect(p.order.payment).toBeUndefined();
   });
 
   it('admin fulfils only accepted requests, and can cancel anything not finished', async () => {
@@ -168,7 +238,7 @@ describe('quote -> accept/decline -> fulfil', () => {
   it('two clicks at once: only one wins (409 PREORDER_CHANGED)', async () => {
     const { svc, prisma, events } = setup({ id: 'pre1', customerId: 'c1', status: 'QUOTED' });
     prisma.preOrderRequest.updateMany.mockResolvedValue({ count: 0 });
-    await expect(svc.accept('c1', 'pre1')).rejects.toMatchObject({ response: { code: 'PREORDER_CHANGED' } });
+    await expect(svc.decline('c1', 'pre1')).rejects.toMatchObject({ response: { code: 'PREORDER_CHANGED' } });
     expect(events.emit).not.toHaveBeenCalled();
   });
 
@@ -196,12 +266,14 @@ describe('input validation and routes', () => {
   const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
   const check = (body: unknown, metatype: any) => pipe.transform(body, { type: 'body', metatype });
 
-  it('a request needs a real description; a quote needs a positive price and a date', async () => {
+  it('a request needs a real description; a quote needs a positive price (a date and class are optional)', async () => {
     await expect(check({ description: 'too short' }, CreatePreOrderDto)).rejects.toBeInstanceOf(BadRequestException);
     await expect(check({ description: 'Black sneakers, size 42', quantity: 50 }, CreatePreOrderDto)).rejects.toBeInstanceOf(BadRequestException);
     await expect(check({ description: 'Black sneakers, size 42', quantity: 2 }, CreatePreOrderDto)).resolves.toBeDefined();
     await expect(check({ price: 0, estimatedDate: '2026-12-01T00:00:00Z' }, QuotePreOrderDto)).rejects.toBeInstanceOf(BadRequestException);
     await expect(check({ price: 100, estimatedDate: 'soon' }, QuotePreOrderDto)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(check({ price: 100, massClass: 'GIANT' }, QuotePreOrderDto)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(check({ price: 100, massClass: 'HEAVY' }, QuotePreOrderDto)).resolves.toBeDefined();
   });
 
   it('customer routes need login; admin routes are ADMIN only', () => {

@@ -1,7 +1,9 @@
 import { PartialType } from '@nestjs/mapped-types';
+import { MassClass } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsEnum,
   IsIn,
   IsInt,
   IsISO8601,
@@ -45,13 +47,36 @@ export class CustomerNoteDto {
   note?: string;
 }
 
+export class AcceptPreOrderDto {
+  // One of the customer's saved addresses (copied onto the order), or a
+  // typed address. One of the two is needed.
+  @IsOptional() @IsString() @MaxLength(64)
+  addressId?: string;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(300)
+  addressLabel?: string;
+
+  // A `start` from GET /preorders/:id/delivery-windows (within 3 days).
+  // Without it the earliest is booked.
+  @IsOptional() @IsISO8601({ strict: true })
+  deliveryWindowStart?: string;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(500)
+  notes?: string;
+}
+
 export class QuotePreOrderDto {
-  // Total price for the whole request (all units), GH₵.
+  // Total price for the whole request (all units), GH₵. Paid on delivery.
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(100_000)
   price!: number;
 
-  @IsISO8601({ strict: true })
-  estimatedDate!: string;
+  // Sets the commitment fee paid when accepting (NORMAL when left out).
+  @IsOptional() @IsEnum(MassClass)
+  massClass?: MassClass;
+
+  // Optional since 12 Dec 2026: delivery is within 3 days of paying the fee.
+  @IsOptional() @IsISO8601({ strict: true })
+  estimatedDate?: string;
 
   @IsOptional() @Transform(trim) @IsString() @MaxLength(1000)
   note?: string;
@@ -66,7 +91,7 @@ export class AdminPreOrderStatusDto {
 }
 
 export class AdminPreOrderQueryDto {
-  @IsOptional() @IsIn(['SUBMITTED', 'QUOTED', 'ACCEPTED', 'DECLINED', 'FULFILLED', 'CANCELLED'])
+  @IsOptional() @IsIn(['SUBMITTED', 'QUOTED', 'ACCEPTED', 'DECLINED', 'FULFILLED', 'CANCELLED', 'EXPIRED'])
   status?: string;
 }
 

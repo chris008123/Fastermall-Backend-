@@ -16,6 +16,7 @@ import { Throttle } from '@nestjs/throttler';
 import { StaffRole } from '@prisma/client';
 import { PreOrdersService } from './preorders.service';
 import {
+  AcceptPreOrderDto,
   AdminPreOrderQueryDto,
   AdminPreOrderStatusDto,
   CreatePreOrderDto,
@@ -63,9 +64,18 @@ export class PreOrdersController {
     return this.preorders.addImages(user.userId, id, files ?? []);
   }
 
+  // The windows the customer can pick when accepting (within 3 days).
+  @Get(':id/delivery-windows')
+  deliveryWindows(@CurrentUser() user: Customer, @Param('id') id: string) {
+    return this.preorders.deliveryWindows(user.userId, id);
+  }
+
+  // Accepting makes the commitment order: pay its fee next
+  // (POST /payments/initialize with the returned orderId).
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post(':id/accept')
-  accept(@CurrentUser() user: Customer, @Param('id') id: string) {
-    return this.preorders.accept(user.userId, id);
+  accept(@CurrentUser() user: Customer, @Param('id') id: string, @Body() dto: AcceptPreOrderDto) {
+    return this.preorders.accept(user.userId, id, dto);
   }
 
   @Post(':id/decline')
