@@ -31,7 +31,7 @@ Written 8 Dec 2026. Four features can't be built until these are answered. Each 
 9. **If Fastermall can't deliver it, or is late?** Suggested: a full refund if Fastermall cancels. For lateness, the customer may cancel for a full refund once the promised date has passed.
 10. **How does it reach the customer?** Suggested: like a marketplace order. An admin delivers it, the customer picks a delivery window when it is ready, and the normal delivery fee is added to the quoted price.
 
-**Answered (decided 12 Dec 2026, not built yet): pre-orders work like commitment orders.**
+**Answered (decided 12 Dec 2026, built 14 Dec 2026): pre-orders work like commitment orders.** The 48 hours count from accepting; the fee must also be paid before the chosen delivery window starts.
 6. The customer pays a **commitment fee** now and the quoted price **on delivery** (Mobile Money or card). When quoting, the admin picks the weight class (NORMAL, MEDIUM or HEAVY); the fee follows the same table and seasonal discount as marketplace orders. This applies **always**, even when the marketplace commitment switch is off.
 7. The fee is paid after accepting the quote. If it isn't paid within **48 hours**, the quote lapses.
 8. Customer cancels: the fee is **kept** (anything else paid is refunded), as with commitment orders.

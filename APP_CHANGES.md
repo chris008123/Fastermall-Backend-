@@ -559,7 +559,7 @@ Admin console / vendors (ADMIN, or the VENDOR who owns that food vendor):
 
 Needs migration `20261111030000_add_pre_orders`: new tables, one enum, and two defaulted columns on `products`. Customers' reference photos go to the PRIVATE bucket `preorder-references`, created on first upload. The apps get links that last 10 minutes; re-fetch the request to refresh them.
 
-**Not built yet:** paying for an accepted quote. That rule is undecided. Until then, accepting means "agreed", and payment and delivery are arranged outside the app.
+Paying for an accepted quote: built 14 Dec 2026, see *14 Dec 2026: paying for a pre-order* at the end. Accepting now needs a delivery address and makes an order.
 
 Customer app:
 
@@ -964,3 +964,24 @@ Decided: any product an admin chooses gets its own list of sizes; **stock is cou
 **Stock**: checkout takes stock from the chosen size and the product total together; cancelling, refusing or an unpaid order expiring puts it back to both.
 
 Migration `20261209090000_product_sizes` (a new table and two nullable columns on `order_items`).
+
+## 14 Dec 2026: paying for a pre-order
+
+Decided 12 Dec 2026 (QUESTIONS_FOR_GIDEON.md 6-10): a pre-order works like a marketplace commitment order. The customer pays a **commitment fee** after accepting and the **quoted price on delivery**. The fee comes from the weight class the admin picks when quoting (the marketplace table, NORMAL 15 · MEDIUM 30 · HEAVY 50 less the seasonal discount), whatever the commitment switch says.
+
+**Customer app**
+- Quoted requests add `massClass` and `commitmentFee` (the fee to pay when accepting). `estimatedDate` may now be null: delivery is within 3 days of paying the fee.
+- `GET /preorders/:id/delivery-windows` (while `QUOTED`): `{ windows: [{ start, end, label }] }`, the bookable windows starting within 3 days. 409 `INVALID_PREORDER_STATUS` otherwise.
+- `POST /preorders/:id/accept` now takes `{ addressId? , addressLabel?, deliveryWindowStart?, notes? }`. One of `addressId`/`addressLabel` is needed (400 `ADDRESS_REQUIRED`); without `deliveryWindowStart` the earliest window is booked. It makes a MARKETPLACE order and returns the request with `order: { id, status, deliveryFee, amountDueOnDelivery, deliveryWindow, paymentStatus, balancePaymentStatus, payBy }`. Then pay the fee as for any order: `POST /payments/initialize { orderId: order.id, method }`. Window errors are the checkout ones (`WINDOW_FULL`, `WINDOW_NOT_AVAILABLE`, `NO_WINDOWS_AVAILABLE`); 409 `PREORDER_CHANGED` if the quote changed meanwhile.
+- The fee must be paid by `order.payBy`: 48 hours after accepting, or the window's start if that is sooner. After that `POST /payments/initialize` gives 409 `PREORDER_LAPSED`, and soon after the order is cancelled and the request becomes **`EXPIRED`** (new status; notification `PREORDER_EXPIRED`).
+- The order is an ordinary commitment order from here: it shows in the orders list (vendor `Fastermall pre-order`, one line at the quoted price, `preOrderId` set), its window can be moved, the price is paid on delivery with `purpose: "BALANCE"`. The request becomes `FULFILLED` when the order is delivered and `CANCELLED` when it is cancelled.
+- `POST /preorders/:id/cancel` now also works while `ACCEPTED`: it cancels the order (only while it is `PENDING` or `CONFIRMED`, else 409 `ORDER_NOT_CANCELLABLE`). A paid fee is kept; the answer adds `refund` and `deliveryFeeKept`.
+- `PREORDER_QUOTED` notifications now give the price and the fee (no date).
+
+**Admin console**
+- `POST /admin/preorders/:id/quote` `{ price, massClass?, estimatedDate?, note? }`: pick `massClass` (NORMAL when left out); the fee is worked out then and shown as `commitmentFee`. `estimatedDate` is optional.
+- Requests carry `order` (see above) once accepted. Manage delivery through the order as usual (it shows as a marketplace order).
+- `PATCH /admin/preorders/:id/status` `CANCELLED` on an accepted request cancels its order **as Fastermall**: the fee and anything paid are refunded. `FULFILLED` is refused with 409 `PREORDER_FOLLOWS_ORDER` when there is an order (it is completed when the order is delivered).
+- `?status=EXPIRED` lists lapsed requests.
+
+Migration `20261214090000_preorder_payment` (a new enum value, two nullable columns on `pre_order_requests`, one on `orders`).
