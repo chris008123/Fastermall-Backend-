@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
+import { preOrderPayBy } from '../preorders/preorder-payment';
 import { PrismaService } from '../../database/prisma.service';
 import { InitializePaymentDto } from './dto/initialize-payment.dto';
 import { ACCEPTED_PAYMENT_METHODS, CASH_REMOVED_MESSAGE } from './payment-methods';
@@ -102,13 +103,27 @@ export class PaymentsService {
     }
 
     // An order that expired unpaid (or was cancelled) can't be paid any more.
+    const order = dto.orderId
+      ? await this.prisma.order.findUnique({
+          where: { id: dto.orderId },
+          select: { status: true, preOrderId: true, createdAt: true, deliveryWindowStart: true },
+        })
+      : null;
     const cancelled = dto.orderId
-      ? (await this.prisma.order.findUnique({ where: { id: dto.orderId }, select: { status: true } }))?.status === 'CANCELLED'
+      ? order?.status === 'CANCELLED'
       : (await this.prisma.laundryOrder.findUnique({ where: { id: dto.laundryOrderId }, select: { status: true } }))?.status === 'CANCELLED';
     if (cancelled) {
       throw new ConflictException({
         message: 'This order was cancelled, so it can no longer be paid. Please place it again.',
         code: 'ORDER_CANCELLED',
+      });
+    }
+    // A pre-order's fee is due within 48 hours of accepting (and before its
+    // delivery window); after that the quote lapses (preorder-payment.ts).
+    if (order?.preOrderId && dto.purpose !== 'BALANCE' && preOrderPayBy(order).getTime() <= Date.now()) {
+      throw new ConflictException({
+        message: 'The time to pay this pre-order fee has passed, so the quote has lapsed. Send a new request if you still want it.',
+        code: 'PREORDER_LAPSED',
       });
     }
 

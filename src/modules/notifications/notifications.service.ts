@@ -522,11 +522,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   @OnEvent('preorder.quoted')
-  async onPreOrderQuoted(event: { requestId: string; customerId: string; price: number; estimatedDate: string }) {
-    const date = new Date(event.estimatedDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Accra' });
+  async onPreOrderQuoted(event: { requestId: string; customerId: string; price: number; fee?: number; estimatedDate?: string }) {
+    const fee = typeof event.fee === 'number' ? ` To go ahead, accept and pay a GH₵ ${event.fee.toFixed(2)} fee; the rest is paid on delivery.` : '';
     await this.notifyCustomer(event.customerId, {
       title: 'Your pre-order quote is ready',
-      body: `GH₵ ${event.price.toFixed(2)}, ready around ${date}. Open it to accept or decline.`,
+      body: `GH₵ ${event.price.toFixed(2)}.${fee} Open it to accept or decline.`,
       type: 'PREORDER_QUOTED',
       data: { preOrderId: event.requestId },
       channelId: CHANNELS.orders,
@@ -536,12 +536,15 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   @OnEvent('preorder.status.updated')
   async onPreOrderStatusUpdated(event: { requestId: string; customerId: string; status: string; note?: string }) {
     const done = event.status === 'FULFILLED';
+    const lapsed = event.status === 'EXPIRED';
     await this.notifyCustomer(event.customerId, {
-      title: done ? 'Your pre-order is ready' : 'Pre-order cancelled',
+      title: done ? 'Your pre-order is ready' : lapsed ? 'Pre-order quote lapsed' : 'Pre-order cancelled',
       body: done
         ? `Pre-order ${shortRef(event.requestId)} is complete.${event.note ? ` ${event.note}` : ''}`
-        : `Pre-order ${shortRef(event.requestId)} was cancelled.${event.note ? ` ${event.note}` : ''}`,
-      type: done ? 'PREORDER_FULFILLED' : 'PREORDER_CANCELLED',
+        : lapsed
+          ? `The fee for pre-order ${shortRef(event.requestId)} wasn't paid in time, so the quote lapsed. Send a new request if you still want it.`
+          : `Pre-order ${shortRef(event.requestId)} was cancelled.${event.note ? ` ${event.note}` : ''}`,
+      type: done ? 'PREORDER_FULFILLED' : lapsed ? 'PREORDER_EXPIRED' : 'PREORDER_CANCELLED',
       data: { preOrderId: event.requestId },
       channelId: CHANNELS.orders,
     });

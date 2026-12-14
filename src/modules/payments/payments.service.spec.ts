@@ -44,6 +44,24 @@ describe('PaymentsService.initialize', () => {
     expect(provider.initialize).not.toHaveBeenCalled();
   });
 
+  it('refuses a pre-order fee once the time to pay has passed (48 hours after accepting)', async () => {
+    const { svc, prisma, provider } = setup();
+    prisma.payment.findFirst.mockResolvedValue(pending);
+    prisma.order.findUnique.mockResolvedValue({ status: 'PENDING', preOrderId: 'pre1', createdAt: new Date(Date.now() - 49 * 3600_000), deliveryWindowStart: null });
+    const err = await svc.initialize('u1', { orderId: 'o1', method: 'MOBILE_MONEY' } as any).catch((e) => e);
+    expect(err.getResponse()).toMatchObject({ code: 'PREORDER_LAPSED' });
+    expect(provider.initialize).not.toHaveBeenCalled();
+  });
+
+  it('a pre-order fee can be paid within the 48 hours', async () => {
+    const { svc, prisma, provider } = setup();
+    prisma.payment.findFirst.mockResolvedValue(pending);
+    prisma.order.findUnique.mockResolvedValue({ status: 'PENDING', preOrderId: 'pre1', createdAt: new Date(Date.now() - 3600_000), deliveryWindowStart: new Date(Date.now() + 86_400_000) });
+    prisma.user.findUnique.mockResolvedValue({ id: 'u1', email: 'a@b.c' });
+    await svc.initialize('u1', { orderId: 'o1', method: 'MOBILE_MONEY' } as any);
+    expect(provider.initialize).toHaveBeenCalled();
+  });
+
   it('refuses a cancelled laundry order too', async () => {
     const { svc, prisma } = setup();
     prisma.payment.findFirst.mockResolvedValue({ ...pending, orderId: null, laundryOrderId: 'l1' });
