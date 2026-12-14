@@ -285,21 +285,21 @@ model MenuItem {
 }
 
 model Order {
-  id                  String      @id @default(uuid())
+  id                  String           @id @default(uuid())
   customerId          String
   type                OrderType
-  status              OrderStatus @default(PENDING)
-  totalAmount         Decimal     @db.Decimal(10, 2)
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
+  status              OrderStatus      @default(PENDING)
+  totalAmount         Decimal          @db.Decimal(10, 2)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
   addressLabel        String?
-  deliveryFee         Decimal     @default(0) @db.Decimal(10, 2)
+  deliveryFee         Decimal          @default(0) @db.Decimal(10, 2)
   notes               String?
   paymentMethod       String?
   vendorName          String?
   delivery            Delivery?
   items               OrderItem[]
-  customer            User        @relation(fields: [customerId], references: [id])
+  customer            User             @relation(fields: [customerId], references: [id])
   payment             Payment?
   // Sent by the app as the Idempotency-Key header so a retried request
   // returns the first order instead of creating a second one.
@@ -312,15 +312,19 @@ model Order {
   deliveryWindowEnd   DateTime?
   originalWindowStart DateTime?
   rescheduledAt       DateTime?
-  rescheduleCount     Int         @default(0)
+  rescheduleCount     Int              @default(0)
   // Marketplace commitment: the customer pays the delivery fee online at
   // checkout (`payment`) and this amount, the items, on delivery
   // (`balancePayment`). 0 when everything is paid up front.
-  amountDueOnDelivery Decimal     @default(0) @db.Decimal(10, 2)
-  balancePayment      Payment?    @relation("BalancePayment")
+  amountDueOnDelivery Decimal          @default(0) @db.Decimal(10, 2)
+  balancePayment      Payment?         @relation("BalancePayment")
   // The customer cancelled a commitment order: its delivery fee is kept (not
   // refunded, by design), so it isn't listed as needing a refund.
-  feeForfeited        Boolean     @default(false)
+  feeForfeited        Boolean          @default(false)
+  // Made from an accepted pre-order quote (decided 12 Dec 2026): a
+  // commitment order whose one line is the quoted price. Not taken from stock.
+  preOrderId          String?          @unique
+  preOrder            PreOrderRequest? @relation(fields: [preOrderId], references: [id], onDelete: SetNull)
 
   @@unique([customerId, idempotencyKey])
   @@index([deliveryWindowStart])
@@ -334,15 +338,15 @@ enum MassClass {
 }
 
 model OrderItem {
-  id              String    @id @default(uuid())
+  id              String       @id @default(uuid())
   orderId         String
   productId       String?
   menuItemId      String?
   quantity        Int
-  unitPrice       Decimal   @db.Decimal(10, 2)
-  menuItem        MenuItem? @relation(fields: [menuItemId], references: [id])
-  order           Order     @relation(fields: [orderId], references: [id])
-  product         Product?  @relation(fields: [productId], references: [id])
+  unitPrice       Decimal      @db.Decimal(10, 2)
+  menuItem        MenuItem?    @relation(fields: [menuItemId], references: [id])
+  order           Order        @relation(fields: [orderId], references: [id])
+  product         Product?     @relation(fields: [productId], references: [id])
   // What the customer chose for a customisable food item, copied at order
   // time: [{ groupId, groupName, optionId, name, price, quantity }]. The
   // unitPrice above already includes these. Null for plain items.
@@ -1079,12 +1083,15 @@ enum PreOrderStatus {
   DECLINED
   FULFILLED
   CANCELLED
+  // Accepted, but the fee was not paid in time (48 hours).
+  EXPIRED
 }
 
 // A customer's request for something made to order (requirement 2.12B):
 // a product design, or a fully custom description, with specifications
-// and reference photos. Admins quote a price and date; the customer
-// accepts or declines. Payment for accepted quotes is not decided yet.
+// and reference photos. Admins quote a price and a weight class; the
+// customer accepts, which makes a commitment order (see Order.preOrderId):
+// the fee now, the quoted price on delivery (decided 12 Dec 2026).
 model PreOrderRequest {
   id             String          @id @default(uuid())
   customerId     String
@@ -1098,6 +1105,10 @@ model PreOrderRequest {
   quotedPrice    Decimal?        @db.Decimal(10, 2)
   estimatedDate  DateTime?
   quotedAt       DateTime?
+  // Picked by the admin when quoting; sets the commitment fee, which is
+  // worked out then (marketplace fee table less the seasonal discount).
+  massClass      MassClass?
+  commitmentFee  Decimal?        @db.Decimal(10, 2)
   // Shown to the customer with the quote or a status change.
   adminNote      String?
   // Why the customer declined or cancelled.
@@ -1109,6 +1120,7 @@ model PreOrderRequest {
   product        Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
   variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
   images         PreOrderImage[]
+  order          Order?
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
