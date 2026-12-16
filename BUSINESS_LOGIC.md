@@ -104,6 +104,9 @@ Customers and staff are separate account tables with separate logins (`identity/
 - **Who delivers**: delivery partners (section 4).
   - The job is offered to riders **only once the order is paid**.
   - The customer gives the rider a **6-digit handover code**, and only that code marks the food delivered.
+- **Rating the rider** (`logistics/rider-ratings.service.ts`): 1 to 5 stars and an optional comment, once per delivered order, within 7 days. It can't be changed.
+  - The rider sees only their average and how many ratings, and only from 5 ratings on.
+  - Admins see every rating and can remove abusive ones (the customer can't rate that delivery again). Nothing automatic follows a low rating.
 
 ### 2.3 Laundry
 
@@ -304,7 +307,7 @@ If the settings table can't be read, the defaults are used, so ordering never st
 
 ## 8. Still open
 
-- Partner app items R4: vendor payout amounts, reimbursements, customer ratings. The owner is confirming with Gideon (4 Dec 2026).
+- Partner app items R4: vendor payout amounts. Restaurant pay-back (7 Dec 2026) and customer ratings (16 Dec 2026) are built.
 - Picking a product design in normal checkout: the owner is asking Gideon (4 Dec 2026).
 - Wallet, loyalty points, email/SMS notifications, Nsano, a separate delivery price and vendor integration: **paused** (4 Dec 2026).
 - Two-factor login (skipped for now).

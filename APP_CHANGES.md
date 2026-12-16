@@ -985,3 +985,21 @@ Decided 12 Dec 2026 (QUESTIONS_FOR_GIDEON.md 6-10): a pre-order works like a mar
 - `?status=EXPIRED` lists lapsed requests.
 
 Migration `20261214090000_preorder_payment` (a new enum value, two nullable columns on `pre_order_requests`, one on `orders`).
+
+## 16 Dec 2026: customers rate riders
+
+Decided 16 Dec 2026 (QUESTIONS_FOR_GIDEON.md 12-13). Food orders only.
+
+**Customer app**
+- `GET /orders/:id/rider-rating`: `{ canRate, rateBy, rating }`. `rateBy` is 7 days after delivery, `null` when the order can't be rated (not food, not delivered). `rating` is `{ rating, comment, createdAt }` once given.
+- `POST /orders/:id/rider-rating` `{ rating: 1-5, comment? }` (whole stars, comment up to 1000 characters) returns the same shape. Once only: 409 `ALREADY_RATED`, 409 `RATING_CLOSED` after 7 days, 403 `RATING_NOT_ALLOWED` when the order can't be rated.
+
+**Delivery app**
+- `GET /logistics/me/rating`: `{ average, count }`, both `null` until there are 5 ratings. Single ratings and comments are never sent to riders. The data export has the same as `customerRating`.
+
+**Admin console**
+- `GET /admin/partners` rows add `rating` (average, or `null`) and `ratingCount`.
+- `GET /admin/partners/:staffId/ratings?page=&pageSize=` (at most 50): `{ data: [{ id, rating, comment, createdAt, orderId, customer: { id, fullName } }], page, pageSize, hasMore, total }`, newest first.
+- `DELETE /admin/rider-ratings/:id`: removes it from the list and the average and clears the comment. The customer can't rate that delivery again.
+
+Migration `20261216090000_rider_ratings` (a new table).

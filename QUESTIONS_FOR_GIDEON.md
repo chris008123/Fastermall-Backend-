@@ -47,6 +47,10 @@ Written 8 Dec 2026. Four features can't be built until these are answered. Each 
 13. **If yes, does a low rating lead to anything?** Suggested: nothing automatic. Admins can see it and decide.
 14. **Will riders keep paying restaurants from their own money?** Suggested: yes for now. The alternative is Fastermall paying restaurants itself, which needs agreed payment times with each restaurant.
 
+**Answered (decided and built 16 Dec 2026):**
+12. Yes, for food deliveries (the only ones riders do): 1 to 5 stars and an optional comment, once per order, within 7 days. The rider sees only their average, and only once they have 5 ratings.
+13. Nothing automatic. Admins see every rating and decide; they can remove abusive ones.
+
 ## 4. Choosing a design at normal checkout
 
 **Today:** a product can have designs, each with a name, a photo and a price difference. A customer can only ask for a design through a pre-order. In the normal cart they buy the plain product.
