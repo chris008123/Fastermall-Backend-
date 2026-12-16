@@ -23,6 +23,7 @@ function setup(over: { user?: any; carrying?: number; pending?: number; owed?: n
     delivery: { count: jest.fn().mockResolvedValue(over.carrying ?? 0), findMany: jest.fn().mockResolvedValue([]) },
     payoutRequest: { count: jest.fn().mockResolvedValue(over.pending ?? 0), findMany: jest.fn().mockResolvedValue([]) },
     driverEarning: { findMany: jest.fn().mockResolvedValue([{ amount: '15.00' }]) },
+    riderRating: { aggregate: jest.fn().mockResolvedValue({ _avg: { rating: 4.5 }, _count: { _all: 6 } }) },
     partnerPayout: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockReturnValue('forfeit-op') },
     partnerDocument: { findMany: jest.fn().mockResolvedValue([{ storagePath: 'p1/id.jpg' }]), deleteMany: jest.fn(), count: jest.fn().mockResolvedValue(2) },
     supportTicket: { findMany: jest.fn().mockResolvedValue([]) },
@@ -53,6 +54,13 @@ describe('PartnerAccountService.exportData', () => {
     expect(out.account).toMatchObject({ id: 's1', fullName: 'Kofi Mensah', email: 'kofi@x.com' });
     expect(out.partnerProfile.payoutNumber).not.toBe('0241234567');
     expect(out.earnings).toHaveLength(1);
+  });
+
+  it('gives their rating as the app shows it: an average, and only from 5 ratings on', async () => {
+    const { svc, prisma } = setup();
+    expect(((await svc.exportData('s1')) as any).customerRating).toEqual({ average: 4.5, count: 6 });
+    prisma.riderRating.aggregate.mockResolvedValue({ _avg: { rating: 1 }, _count: { _all: 1 } });
+    expect(((await svc.exportData('s1')) as any).customerRating).toEqual({ average: null, count: null });
   });
 
   it('is for delivery partners only', async () => {

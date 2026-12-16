@@ -19,6 +19,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../shared/storage/storage.service';
 import { StaffService } from '../staff/staff.service';
 import { WalletService } from './wallet.service';
+import { ratingShownToRider } from './rider-ratings.service';
 import { maskNumber } from '../../shared/mask';
 
 const DELETION_DELAY_MS = 48 * 60 * 60 * 1000;
@@ -73,7 +74,7 @@ export class PartnerAccountService implements OnModuleInit, OnModuleDestroy {
   /** GET /staff/me/data-export: everything stored about the partner, as JSON. */
   async exportData(userId: string) {
     const { user, profile } = await this.partner(userId);
-    const [deliveries, earnings, cashOuts, payouts, documents, tickets, notifications, application] = await Promise.all([
+    const [deliveries, earnings, cashOuts, payouts, documents, tickets, notifications, application, customerRating] = await Promise.all([
       this.prisma.delivery.findMany({
         where: { partnerId: profile.id },
         select: {
@@ -124,6 +125,8 @@ export class PartnerAccountService implements OnModuleInit, OnModuleDestroy {
           createdAt: true,
         },
       }),
+      // Same rule as in the app: an average, never single ratings.
+      ratingShownToRider(this.prisma, profile.id),
     ]);
 
     return {
@@ -147,6 +150,7 @@ export class PartnerAccountService implements OnModuleInit, OnModuleDestroy {
         createdAt: profile.createdAt,
       },
       application,
+      customerRating,
       deliveries,
       earnings,
       cashOuts,
