@@ -41,6 +41,7 @@ model User {
   addresses        Address[]
   preOrders        PreOrderRequest[]
   laundryReviews   LaundryVendorReview[]
+  riderRatings     RiderRating[]
 
   @@map("users")
 }
@@ -153,6 +154,7 @@ model DeliveryPartnerProfile {
   staffUser         StaffUser           @relation(fields: [staffUserId], references: [id])
   earnings          DriverEarning[]
   payouts           PartnerPayout[]
+  ratings           RiderRating[]
 
   @@map("delivery_partner_profiles")
 }
@@ -497,9 +499,30 @@ model Delivery {
   riderLocationAt         DateTime?
 
   supportTickets SupportTicket[]
+  riderRating    RiderRating?
 
   @@index([claimedByStaffId])
   @@map("deliveries")
+}
+
+// A customer's rating of the rider who brought a food order (16 Dec 2026).
+// One per delivery, never changed. Riders are only ever shown an average.
+model RiderRating {
+  id         String                 @id @default(uuid())
+  deliveryId String                 @unique
+  partnerId  String
+  userId     String
+  rating     Int
+  comment    String?
+  createdAt  DateTime               @default(now())
+  // Removed by an admin. The row stays so it can't be given again.
+  removedAt  DateTime?
+  delivery   Delivery               @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  partner    DeliveryPartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId, createdAt])
+  @@map("rider_ratings")
 }
 
 // One row each time a delivery moves to a new stage, so the app can show when it happened.
