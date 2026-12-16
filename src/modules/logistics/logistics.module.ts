@@ -15,11 +15,17 @@ import { AdminPartnerAccountController, PartnerAccountController } from './partn
 import { PartnerAccountService } from './partner-account.service';
 import { VirusScanner } from '../../shared/security/virus-scanner';
 import { DemandService } from './demand.service';
+import {
+  AdminRiderRatingsController,
+  CustomerRiderRatingController,
+  MyRiderRatingController,
+} from './rider-ratings.controller';
+import { RiderRatingsService } from './rider-ratings.service';
 
 @Module({
   imports: [StaffModule],
-  controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController, PartnerAccountController, AdminPartnerAccountController],
-  providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService, PartnerAccountService, VirusScanner, DemandService],
+  controllers: [LogisticsController, WalletController, PreferencesController, DocumentsController, PartnerAccountController, AdminPartnerAccountController, CustomerRiderRatingController, MyRiderRatingController, AdminRiderRatingsController],
+  providers: [LogisticsService, WalletService, PreferencesService, PresenceService, DocumentsService, StorageService, ProfileService, PartnerAccountService, VirusScanner, DemandService, RiderRatingsService],
   exports: [LogisticsService],
 })
 export class LogisticsModule {}
