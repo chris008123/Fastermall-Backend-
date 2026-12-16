@@ -12,6 +12,7 @@ import {
   StaffRole,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { riderAverage } from '../logistics/rider-ratings.service';
 import { SAFE_DELIVERY_SELECT } from '../../shared/utils/delivery-secrets';
 import { AdminListQueryDto } from './dto/admin-list-query.dto';
 
@@ -340,7 +341,7 @@ export class AdminService {
     });
 
     const profileIds = staff.map((s) => s.deliveryProfile?.id).filter((id): id is string => !!id);
-    const [active, completed, earnings, payouts, cashOuts] = profileIds.length
+    const [active, completed, earnings, payouts, cashOuts, ratings] = profileIds.length
       ? await Promise.all([
           this.prisma.delivery.groupBy({
             by: ['partnerId'],
@@ -379,14 +380,21 @@ export class AdminService {
             where: { partnerId: { in: profileIds }, status: { in: [PayoutStatus.PENDING, PayoutStatus.PAID] } },
             _sum: { amountPesewas: true, feePesewas: true },
           }),
+          this.prisma.riderRating.groupBy({
+            by: ['partnerId'],
+            where: { partnerId: { in: profileIds }, removedAt: null },
+            _avg: { rating: true },
+            _count: { _all: true },
+          }),
         ])
-      : [[], [], [], [], []];
+      : [[], [], [], [], [], []];
 
     const countBy = (rows: { partnerId: string | null; _count: { _all: number } }[]) =>
       new Map(rows.map((r) => [r.partnerId, r._count._all]));
     const activeBy = countBy(active);
     const completedBy = countBy(completed);
     const earningsBy = new Map(earnings.map((r) => [r.partnerId, r._sum.amount]));
+    const ratingBy = new Map(ratings.map((r) => [r.partnerId, r]));
     const dec = (v: Prisma.Decimal | null | undefined) => new Prisma.Decimal(v ?? 0);
     const cashOutsBy = new Map(
       cashOuts.map((r) => [r.partnerId, cashOutTotal(r._sum)]),
@@ -410,6 +418,9 @@ export class AdminService {
         : null,
       activeDeliveries: deliveryProfile ? activeBy.get(deliveryProfile.id) ?? 0 : 0,
       completedDeliveries: deliveryProfile ? completedBy.get(deliveryProfile.id) ?? 0 : 0,
+      // Customers' ratings: the average (null without any) and how many.
+      rating: deliveryProfile ? riderAverage(ratingBy.get(deliveryProfile.id)?._avg.rating) : null,
+      ratingCount: deliveryProfile ? ratingBy.get(deliveryProfile.id)?._count._all ?? 0 : 0,
       // Decimal, serialised as a string like the other money fields.
       totalEarnings: deliveryProfile ? earningsBy.get(deliveryProfile.id) ?? '0' : '0',
       totalPaidOut: deliveryProfile ? dec(payoutsBy.get(deliveryProfile.id)).toString() : '0',

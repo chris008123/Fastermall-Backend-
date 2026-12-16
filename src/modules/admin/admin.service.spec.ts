@@ -30,6 +30,7 @@ function setup() {
     driverEarning: model([]),
     partnerPayout: model([]),
     payoutRequest: model([]),
+    riderRating: model([]),
     adminAuditLog: model([{ id: 'log1' }], 1),
     deliveryPartnerProfile: model([]),
     user: model([]),
@@ -191,6 +192,18 @@ describe('AdminService.listPartners', () => {
     const [kofi] = await svc.listPartners();
     expect(kofi).toMatchObject({ totalPaidOut: '121', balance: '14' }); // 100.50 + 20.50; 135 - 121
     expect(prisma.payoutRequest.groupBy.mock.calls[0][0].where.status).toEqual({ in: ['PENDING', 'PAID'] });
+  });
+
+  it('shows the average of the ratings still standing, and how many', async () => {
+    const { svc, prisma } = setup();
+    const partner = (id: string, profile: string) => ({ id, fullName: id, email: null, phone: null, isVerified: true, createdAt: 't', deliveryProfile: { id: profile, type: 'WALKING', isAvailable: false, vehiclePlate: null } });
+    prisma.staffUser.findMany.mockResolvedValue([partner('s1', 'p1'), partner('s2', 'p2')]);
+    prisma.riderRating.groupBy.mockResolvedValue([{ partnerId: 'p1', _avg: { rating: 3.666 }, _count: { _all: 3 } }]);
+
+    const [rated, unrated] = await svc.listPartners();
+    expect(rated).toMatchObject({ rating: 3.7, ratingCount: 3 });
+    expect(unrated).toMatchObject({ rating: null, ratingCount: 0 });
+    expect(prisma.riderRating.groupBy.mock.calls[0][0].where).toEqual({ partnerId: { in: ['p1', 'p2'] }, removedAt: null });
   });
 
   it('skips the aggregate queries when there are no partner profiles', async () => {
