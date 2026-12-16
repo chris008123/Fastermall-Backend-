@@ -18,7 +18,7 @@ The data controller is [registered business name], [registered address], Ghana. 
 - **Addresses:** the delivery addresses you save, including a map pin if you add one.
 - **Orders:** what you order (marketplace, food, laundry and custom pre-orders), prices, delivery fees, delivery windows, notes you add, and each order's status history.
 - **Payments:** the amount, method (Mobile Money or card), status and payment reference. Your card or Mobile Money details are entered on Paystack's page, not ours, and we never receive or store them.
-- **Reviews and ratings** you post about products and laundries.
+- **Reviews and ratings** you post about products and laundries, and ratings you give delivery riders. Riders see only their average.
 - **Support messages** you send us.
 - **Photos you upload** with a custom pre-order request.
 - **Notifications:** the messages we send you, and a push token for your phone so we can send them.
