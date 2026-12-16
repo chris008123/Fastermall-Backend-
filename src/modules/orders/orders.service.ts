@@ -19,6 +19,7 @@ import { assertBalancePaid } from './balance-gate';
 import { PREORDER_DELIVERY_WITHIN_MS, PREORDER_PAY_GRACE_MS, PREORDER_PAY_WITHIN_MS } from '../preorders/preorder-payment';
 import { PrismaService } from '../../database/prisma.service';
 import { MarketplaceService } from '../marketplace/marketplace.service';
+import { resolveChoices } from '../marketplace/product-attributes.service';
 import { FoodService } from '../food/food.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
@@ -49,6 +50,28 @@ import {
   presentWindow,
   windowStartingAt,
 } from '../../shared/utils/delivery-windows';
+
+type ProductToOrder = Parameters<typeof resolveChoices>[0] & { sizes?: { id: string; label: string; stock: number }[] };
+
+/** The size the customer must pick when the product has sizes, else null. */
+function pickSize(product: ProductToOrder, sizeId?: string) {
+  const sizes = product.sizes ?? [];
+  if (!sizes.length && !sizeId) return null;
+  if (!sizeId) {
+    throw new BadRequestException({ message: `Choose a size for ${product.name}`, code: 'SIZE_REQUIRED' });
+  }
+  const size = sizes.find((s) => s.id === sizeId);
+  if (!size) {
+    throw new BadRequestException({ message: `That size of ${product.name} is no longer available`, code: 'SIZE_NOT_FOUND' });
+  }
+  return size;
+}
+
+/** The order line's `attributes`: what was chosen, left out for a simple product. */
+function choicesOf(product: ProductToOrder, optionIds?: string[]): { attributes?: Prisma.InputJsonValue } {
+  const chosen = resolveChoices(product, optionIds);
+  return chosen.length ? { attributes: chosen as unknown as Prisma.InputJsonValue } : {};
+}
 
 // Largest quantity of one product/menu item in a single order.
 const MAX_LINE_QUANTITY = 100;
@@ -308,7 +331,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   ) {
     const merged = new Map<
       string,
-      { productId?: string; menuItemId?: string; sizeId?: string; quantity: number; options?: OptionChoice[] }
+      { productId?: string; menuItemId?: string; sizeId?: string; optionIds?: string[]; quantity: number; options?: OptionChoice[] }
     >();
     for (const item of items) {
       const id = item[key];
@@ -321,12 +344,17 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       if (key === 'menuItemId' && item.sizeId) {
         throw new BadRequestException('Food items have no sizes');
       }
-      // Two sizes of one product are two lines; the same size twice is one.
-      const lk = key === 'menuItemId' ? lineKey(id, item.options) : `${id}|${item.sizeId ?? ''}`;
+      if (key === 'menuItemId' && item.optionIds?.length) {
+        throw new BadRequestException('Food items have no product options');
+      }
+      // Two sizes (or colors...) of one product are two lines; the same
+      // choices twice are one.
+      const optionIds = [...new Set(item.optionIds ?? [])].sort();
+      const lk = key === 'menuItemId' ? lineKey(id, item.options) : `${id}|${item.sizeId ?? ''}|${optionIds.join(',')}`;
       const line =
         merged.get(lk) ??
         (key === 'productId'
-          ? { productId: id, ...(item.sizeId ? { sizeId: item.sizeId } : {}), quantity: 0 }
+          ? { productId: id, ...(item.sizeId ? { sizeId: item.sizeId } : {}), ...(optionIds.length ? { optionIds } : {}), quantity: 0 }
           : { menuItemId: id, quantity: 0, options: item.options });
       line.quantity += item.quantity;
       if (line.quantity > MAX_LINE_QUANTITY) {
@@ -397,6 +425,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       quantity: number;
       unitPrice: number;
       selectedOptions?: Prisma.InputJsonValue;
+      attributes?: Prisma.InputJsonValue;
     }[];
 
     // Weight classes of the products, for the commitment fee.
@@ -419,17 +448,15 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           );
         }
 
-        // Sizes: the customer must pick one of the product's own sizes, and
-        // that size must have enough left. Every size costs the product price.
-        const sizes = (product as { sizes?: { id: string; label: string; stock: number }[] }).sizes ?? [];
-        if (sizes.length || item.sizeId) {
-          if (!item.sizeId) {
-            throw new BadRequestException({ message: `Choose a size for ${product.name}`, code: 'SIZE_REQUIRED' });
-          }
-          const size = sizes.find((s) => s.id === item.sizeId);
-          if (!size) {
-            throw new BadRequestException({ message: `That size of ${product.name} is no longer available`, code: 'SIZE_NOT_FOUND' });
-          }
+        if (product.allowsPreOrder) {
+          throw new BadRequestException({ message: `${product.name} is made to order. Pre-order it instead.`, code: 'PREORDER_ONLY' });
+        }
+
+        const choices = choicesOf(product, item.optionIds);
+
+        // That size must have enough left. Every size costs the product price.
+        const size = pickSize(product, item.sizeId);
+        if (size) {
           if (size.stock < item.quantity) {
             throw new BadRequestException({
               message: size.stock > 0 ? `Only ${size.stock} left of ${product.name} in ${size.label}` : `${product.name} in ${size.label} has sold out`,
@@ -442,6 +469,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
             sizeLabel: size.label,
             quantity: item.quantity,
             unitPrice: Number(product.price),
+            ...choices,
           };
         }
 
@@ -455,6 +483,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           productId: product.id,
           quantity: item.quantity,
           unitPrice: Number(product.price),
+          ...choices,
         };
       });
     } else {

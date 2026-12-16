@@ -46,6 +46,34 @@ export function presentAttributes(rows: AttributeRow[], { activeOnly = false } =
   }));
 }
 
+/** What the customer chose, with the names as they were when ordering. */
+export interface ChosenAttribute {
+  attributeId: string;
+  name: string;
+  optionId: string;
+  label: string;
+}
+
+/**
+ * Checks the customer's choices: exactly one option that is on from every
+ * attribute of the product, and nothing else. Empty for a simple product.
+ */
+export function resolveChoices(product: { name: string; attributes?: AttributeRow[] }, optionIds: string[] = []): ChosenAttribute[] {
+  const unavailable = () => refuse(`That choice for ${product.name} is no longer available. Choose again.`, 'OPTION_NOT_AVAILABLE');
+  const wanted = new Set(optionIds);
+  const chosen = (product.attributes ?? []).flatMap((a) => {
+    const picked = a.options.filter((o) => wanted.has(o.id));
+    if (picked.length > 1 || picked.some((o) => !o.isActive)) throw unavailable();
+    return picked.map((o) => ({ attributeId: a.id, name: a.name, optionId: o.id, label: o.label }));
+  });
+  if (chosen.length !== wanted.size) throw unavailable();
+  const missing = (product.attributes ?? []).find((a) => !chosen.some((c) => c.attributeId === a.id));
+  if (missing) {
+    throw refuse(`Choose a ${missing.name} for ${product.name}. If you can't see the choices, update the app.`, 'OPTION_REQUIRED');
+  }
+  return chosen;
+}
+
 const refuse = (message: string, code: string) => new BadRequestException({ message, code });
 
 function cleanName(value: string): string {

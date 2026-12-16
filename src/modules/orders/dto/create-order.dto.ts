@@ -41,6 +41,14 @@ export class OrderItemInput {
   @IsString()
   sizeId?: string;
 
+  // Marketplace: one option id from each of the product's attributes
+  // (GET /marketplace/products/:id -> attributes). Sizes go in sizeId.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  optionIds?: string[];
+
   @IsInt()
   @Min(1)
   @Max(100)

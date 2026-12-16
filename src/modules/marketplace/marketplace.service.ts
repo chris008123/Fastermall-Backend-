@@ -302,7 +302,7 @@ export class MarketplaceService {
           in: ids,
         },
       },
-      include: { sizes: { select: { id: true, label: true, stock: true } } },
+      include: { sizes: { select: { id: true, label: true, stock: true } }, attributes: ATTRIBUTE_INCLUDE },
     });
   }
 
