@@ -303,7 +303,7 @@ describe('OrdersService cancel and expiry restock', () => {
     const tx: any = {
       order: { updateMany: jest.fn().mockResolvedValue({ count: flipCount }) },
       delivery: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn().mockResolvedValue(null) },
-      product: { update: jest.fn() },
+      product: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma: any = {
       order: { findUnique: jest.fn(), findMany: jest.fn(), update: jest.fn().mockResolvedValue({ id: 'o1' }) },
@@ -350,8 +350,8 @@ describe('OrdersService cancel and expiry restock', () => {
     const { svc, prisma, tx } = txSetup(1);
     prisma.order.findUnique.mockResolvedValue(order);
     await svc.updateStatus('o1', { status: 'CANCELLED' } as any);
-    expect(tx.product.update).toHaveBeenCalledWith({
-      where: { id: 'p1' },
+    expect(tx.product.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', allowsPreOrder: false },
       data: { stock: { increment: 3 } },
     });
   });
@@ -382,7 +382,7 @@ describe('OrdersService cancel and expiry restock', () => {
     const { svc, prisma, tx } = txSetup(0);
     prisma.order.findUnique.mockResolvedValue({ ...order, status: 'CANCELLED' });
     await svc.updateStatus('o1', { status: 'CANCELLED' } as any);
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(tx.product.updateMany).not.toHaveBeenCalled();
   });
 
   it('expires stale unpaid orders and restocks them', async () => {
@@ -390,7 +390,7 @@ describe('OrdersService cancel and expiry restock', () => {
     prisma.order.findMany.mockResolvedValueOnce([order]).mockResolvedValueOnce([]);
     const n = await svc.expireUnpaidOrders();
     expect(n).toBe(1);
-    expect(tx.product.update).toHaveBeenCalledTimes(1);
+    expect(tx.product.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('never selects cash or paid orders for expiry', async () => {

@@ -6,7 +6,7 @@ function setup(order: Record<string, unknown> | null, opts: { flipped?: number; 
   const tx = {
     order: { updateMany: jest.fn().mockResolvedValue({ count: opts.flipped ?? 1 }) },
     delivery: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    product: { update: jest.fn().mockResolvedValue({}) },
+    product: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   const prisma: any = {
     order: {
@@ -42,7 +42,7 @@ describe('OrdersService.cancelByCustomer', () => {
       where: { id: 'o1', status: { in: ['PENDING', 'CONFIRMED'] } },
       data: { status: 'CANCELLED' },
     });
-    expect(tx.product.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { stock: { increment: 2 } } });
+    expect(tx.product.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', allowsPreOrder: false }, data: { stock: { increment: 2 } } });
     expect(events.emit).toHaveBeenCalledWith('order.status.updated', expect.objectContaining({ status: 'CANCELLED' }));
     expect(payments.refund).not.toHaveBeenCalled();
   });

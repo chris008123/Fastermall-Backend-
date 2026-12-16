@@ -137,8 +137,8 @@ describe('MarketplaceService stock with sizes', () => {
   it('gives it back to the size and the total', async () => {
     const { svc, tx } = make();
     await svc.releaseStock([{ productId: 'p1', sizeId: 's1', quantity: 2 }]);
-    expect(tx.productSize.updateMany).toHaveBeenCalledWith({ where: { id: 's1' }, data: { stock: { increment: 2 } } });
-    expect(tx.product.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { stock: { increment: 2 } } });
+    expect(tx.productSize.updateMany).toHaveBeenCalledWith({ where: { id: 's1', product: { allowsPreOrder: false } }, data: { stock: { increment: 2 } } });
+    expect(tx.product.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', allowsPreOrder: false }, data: { stock: { increment: 2 } } });
   });
 });
 
@@ -221,7 +221,7 @@ describe('OrdersService cancelling puts the size back', () => {
       order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       delivery: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() },
       productSize: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      product: { update: jest.fn() },
+      product: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma: any = { $transaction: jest.fn((fn: (t: any) => unknown) => fn(tx)) };
     const svc = new OrdersService(prisma, {} as any, {} as any, { emit: jest.fn() } as any, { get: jest.fn() } as any, {} as any);
@@ -231,9 +231,9 @@ describe('OrdersService cancelling puts the size back', () => {
       ['PENDING'],
     );
 
-    expect(tx.productSize.updateMany).toHaveBeenCalledWith({ where: { id: 's-xl' }, data: { stock: { increment: 2 } } });
-    expect(tx.product.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { stock: { increment: 2 } } });
-    expect(tx.product.update).toHaveBeenCalledWith({ where: { id: 'p2' }, data: { stock: { increment: 1 } } });
+    expect(tx.productSize.updateMany).toHaveBeenCalledWith({ where: { id: 's-xl', product: { allowsPreOrder: false } }, data: { stock: { increment: 2 } } });
+    expect(tx.product.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', allowsPreOrder: false }, data: { stock: { increment: 2 } } });
+    expect(tx.product.updateMany).toHaveBeenCalledWith({ where: { id: 'p2', allowsPreOrder: false }, data: { stock: { increment: 1 } } });
   });
 
   it('a size an admin has since removed: nothing to put back', async () => {
@@ -241,13 +241,13 @@ describe('OrdersService cancelling puts the size back', () => {
       order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       delivery: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() },
       productSize: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      product: { update: jest.fn() },
+      product: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma: any = { $transaction: jest.fn((fn: (t: any) => unknown) => fn(tx)) };
     const svc = new OrdersService(prisma, {} as any, {} as any, { emit: jest.fn() } as any, { get: jest.fn() } as any, {} as any);
 
     await (svc as any).cancelAndRestock({ id: 'o1', type: 'MARKETPLACE', items: [{ productId: 'p1', sizeId: 's-old', quantity: 2 }] }, ['PENDING']);
 
-    expect(tx.product.update).not.toHaveBeenCalled();
+    expect(tx.product.updateMany).not.toHaveBeenCalled();
   });
 });

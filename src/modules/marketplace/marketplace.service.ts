@@ -95,6 +95,16 @@ function massClassStamp(dto: { massClass?: unknown }) {
   return dto.massClass !== undefined ? { massClassSetAt: new Date() } : {};
 }
 
+// The weight class sets the fee a pre-order customer pays, so an admin must
+// have chosen it (now or before).
+function assertWeightClassChecked(dto: { massClass?: unknown }, product?: { massClassSetAt: Date | null }) {
+  if (dto.massClass !== undefined || product?.massClassSetAt) return;
+  throw new BadRequestException({
+    message: 'Choose the weight class (NORMAL, MEDIUM or HEAVY): it sets the fee customers pay to pre-order.',
+    code: 'WEIGHT_CLASS_REQUIRED',
+  });
+}
+
 @Injectable()
 export class MarketplaceService {
   constructor(
@@ -126,8 +136,9 @@ export class MarketplaceService {
         code: 'WEIGHT_CLASS_REQUIRED',
       });
     }
+    if (dto.allowsPreOrder) assertWeightClassChecked(dto);
     return this.prisma.product.create({
-      data: { ...dto, ...massClassStamp(dto) },
+      data: { ...dto, ...massClassStamp(dto), ...(dto.allowsPreOrder ? { stock: 0 } : {}) },
     });
   }
 
@@ -245,6 +256,16 @@ export class MarketplaceService {
     const product = await this.prisma.product.findUnique({ where: { id } });
     if (!product) throw new NotFoundException('Product not found');
 
+    // In stock or pre-order, never both: a pre-order product is made after
+    // someone orders it, so it and its sizes have no stock.
+    if (dto.allowsPreOrder ?? product.allowsPreOrder) {
+      if (dto.allowsPreOrder) assertWeightClassChecked(dto, product);
+      return this.prisma.$transaction(async (tx) => {
+        await tx.productSize.updateMany({ where: { productId: id }, data: { stock: 0 } });
+        return tx.product.update({ where: { id }, data: { ...dto, ...massClassStamp(dto), stock: 0 } });
+      });
+    }
+
     // With sizes, the product's stock is the total of its sizes: change the
     // sizes instead. The same number back is fine (forms send every field).
     if (dto.stock !== undefined && dto.stock !== product.stock && (await this.prisma.productSize.count({ where: { productId: id } })) > 0) {
@@ -325,13 +346,13 @@ export class MarketplaceService {
       if (removed.length) await tx.productSize.deleteMany({ where: { productId, id: { in: removed } } });
 
       for (const [sortOrder, s] of clean.entries()) {
-        const data = { label: s.label, stock: s.stock, sortOrder };
+        const data = { label: s.label, stock: product.allowsPreOrder ? 0 : s.stock, sortOrder };
         if (s.id) await tx.productSize.update({ where: { id: s.id }, data });
         else await tx.productSize.create({ data: { productId, ...data } });
       }
 
       if (clean.length) {
-        await tx.product.update({ where: { id: productId }, data: { stock: clean.reduce((n, s) => n + s.stock, 0) } });
+        await tx.product.update({ where: { id: productId }, data: { stock: product.allowsPreOrder ? 0 : clean.reduce((n, s) => n + s.stock, 0) } });
       }
 
       return tx.productSize.findMany({
@@ -378,10 +399,15 @@ export class MarketplaceService {
       for (const { productId, sizeId, quantity } of items) {
         if (sizeId) {
           // A size removed in the meantime has nothing to give back to.
-          const back = await tx.productSize.updateMany({ where: { id: sizeId }, data: { stock: { increment: quantity } } });
+          const back = await tx.productSize.updateMany({
+            where: { id: sizeId, product: { allowsPreOrder: false } },
+            data: { stock: { increment: quantity } },
+          });
           if (back.count !== 1) continue;
         }
-        await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantity } } });
+        // Pre-order products have no stock, so one that became pre-order
+        // after the order was placed gets nothing back.
+        await tx.product.updateMany({ where: { id: productId, allowsPreOrder: false }, data: { stock: { increment: quantity } } });
       }
     });
   }

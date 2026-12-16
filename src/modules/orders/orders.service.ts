@@ -1118,6 +1118,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       type: OrderType;
       // Pre-order orders are made to order, never taken from stock.
       preOrderId?: string | null;
+      isPreOrder?: boolean;
       items: { productId: string | null; sizeId?: string | null; sizeLabel?: string | null; quantity: number }[];
     },
     allowedFrom: OrderStatus[],
@@ -1143,20 +1144,21 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         data: { status: 'FAILED' },
       });
 
-      if (order.type === OrderType.MARKETPLACE && !order.preOrderId) {
+      if (order.type === OrderType.MARKETPLACE && !order.preOrderId && !order.isPreOrder) {
         for (const item of order.items) {
           if (item.productId && (item.sizeId || item.sizeLabel)) {
             // A size goes back to that size and to the product total. A size
             // an admin has removed since (sizeId cleared) has nowhere to go.
             const back = item.sizeId
-              ? await tx.productSize.updateMany({ where: { id: item.sizeId }, data: { stock: { increment: item.quantity } } })
+              ? await tx.productSize.updateMany({ where: { id: item.sizeId, product: { allowsPreOrder: false } }, data: { stock: { increment: item.quantity } } })
               : { count: 0 };
             if (back.count === 1) {
-              await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } });
+              await tx.product.updateMany({ where: { id: item.productId, allowsPreOrder: false }, data: { stock: { increment: item.quantity } } });
             }
           } else if (item.productId) {
-            await tx.product.update({
-              where: { id: item.productId },
+            // A product that became pre-order since then has no stock.
+            await tx.product.updateMany({
+              where: { id: item.productId, allowsPreOrder: false },
               data: { stock: { increment: item.quantity } },
             });
           }
