@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { ProductImagesService } from './product-images.service';
+import { ATTRIBUTE_INCLUDE, AttributeRow, MAX_ATTRIBUTES, presentAttributes } from './product-attributes.service';
 import { SettingsService } from '../settings/settings.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -36,6 +37,8 @@ const PRODUCT_INCLUDE = {
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     select: { id: true, label: true, stock: true },
   },
+  // Color, Material... (options that are off are left out below).
+  attributes: ATTRIBUTE_INCLUDE,
 } satisfies Prisma.ProductInclude;
 
 export const MAX_SIZES = 30;
@@ -53,6 +56,11 @@ export interface StockLine {
   productId: string;
   sizeId?: string | null;
   quantity: number;
+}
+
+// Customers only see options that are on.
+function presentProduct<T extends { attributes?: AttributeRow[] }>(product: T) {
+  return { ...product, attributes: presentAttributes(product.attributes ?? [], { activeOnly: true }) };
 }
 
 const sizeError = (message: string, code: string) => new BadRequestException({ message, code });
@@ -212,7 +220,7 @@ export class MarketplaceService {
     ]);
 
     return {
-      data: products,
+      data: products.map(presentProduct),
       page,
       pageSize,
       hasMore: page * pageSize < total,
@@ -230,7 +238,7 @@ export class MarketplaceService {
       throw new NotFoundException('Product not found');
     }
 
-    return product;
+    return presentProduct(product);
   }
 
   async updateProduct(id: string, dto: UpdateProductDto) {
@@ -285,8 +293,14 @@ export class MarketplaceService {
    * its last total as its own stock.
    */
   async setSizes(productId: string, sizes: SizeInput[]) {
-    const product = await this.prisma.product.findUnique({ where: { id: productId } });
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      include: { _count: { select: { attributes: true } } },
+    });
     if (!product) throw new NotFoundException('Product not found');
+    if (sizes.length && (product._count?.attributes ?? 0) >= MAX_ATTRIBUTES) {
+      throw sizeError(`A product can have at most ${MAX_ATTRIBUTES} attributes, sizes included.`, 'TOO_MANY_ATTRIBUTES');
+    }
 
     if (sizes.length > MAX_SIZES) throw sizeError(`A product can have at most ${MAX_SIZES} sizes.`, 'TOO_MANY_SIZES');
     const clean = sizes.map((s) => ({ ...s, label: s.label.trim().replace(/\s+/g, ' ').toUpperCase() }));

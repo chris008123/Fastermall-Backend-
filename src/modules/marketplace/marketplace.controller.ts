@@ -11,6 +11,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { MarketplaceService } from './marketplace.service';
+import { ProductAttributesService } from './product-attributes.service';
+import { SetAttributesDto } from './dto/set-attributes.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -23,7 +25,10 @@ import { StaffRole } from '@prisma/client';
 
 @Controller('marketplace')
 export class MarketplaceController {
-  constructor(private readonly marketplaceService: MarketplaceService) {}
+  constructor(
+    private readonly marketplaceService: MarketplaceService,
+    private readonly attributes: ProductAttributesService,
+  ) {}
 
   @Get('categories')
   findAllCategories() {
@@ -78,6 +83,22 @@ export class MarketplaceController {
   @Put('products/:id/sizes')
   setSizes(@Param('id') id: string, @Body() dto: SetSizesDto) {
     return this.marketplaceService.setSizes(id, dto.sizes);
+  }
+
+  // Every choice on the product, options that are off included (admins).
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(StaffRole.ADMIN)
+  @Get('products/:id/attributes')
+  listAttributes(@Param('id') id: string) {
+    return this.attributes.list(id);
+  }
+
+  // Color, Material... (admins). Replaces the list; [] makes it simple.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(StaffRole.ADMIN)
+  @Put('products/:id/attributes')
+  setAttributes(@Param('id') id: string, @Body() dto: SetAttributesDto) {
+    return this.attributes.set(id, dto.attributes);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
