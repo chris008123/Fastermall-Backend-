@@ -1,15 +1,15 @@
 # Variable products and direct pre-orders: design
 
-Written 16 Dec 2026, waiting for approval. Answers questions 15 to 18 in `QUESTIONS_FOR_GIDEON.md`. It replaces the quote step and the "within 3 days" rule (questions 6 to 10) for new pre-orders.
+Approved 16 Dec 2026, with in-stock and pre-order items kept completely separate. Answers questions 15 to 18 in `QUESTIONS_FOR_GIDEON.md`. It replaces the quote step and the "within 3 days" rule (questions 6 to 10) for new pre-orders.
 
-**Why:** customers should be able to choose exactly what they want (color, size and so on) and pre-order it from the marketplace without waiting for a quote.
+**Why:** customers should be able to choose exactly what they want (color, size and so on) and pre-order it from the marketplace without waiting for a quote. Pre-orders exist because some items are only made once someone orders them, so they take days; in-stock items are ready to go.
 
 ## What was decided
 - The admin makes a product **simple** (nothing to choose) or **variable**. A variable product has any attributes the admin adds (Color, Size, Material...), each with its own options.
 - The customer chooses one option from every attribute. This applies to in-stock items and pre-orders.
 - Every option costs the product's price.
 - Stock is not counted per design. Sizes keep their own stock, as today.
-- Only products an admin has set as "Can be pre-ordered" can be pre-ordered. Custom requests are hidden.
+- A product is either **in stock** or **pre-order**, never both. The admin chooses which. Custom requests are hidden.
 - A pre-order needs no quote. The customer pays the commitment fee now and the full price when it arrives.
 - It arrives exactly 3 days after the fee is paid. The customer is told this before paying.
 - In-stock items are still paid for in full at checkout.
@@ -27,7 +27,7 @@ Material   [Leather x] [Canvas x]              + option
 
 - An option can have a photo, picked from the product's own photos.
 - An option can be switched off without deleting it, for example when Red runs out.
-- Size is the one attribute with stock per option. The product's stock stays the total of its sizes.
+- Size is the one attribute with stock per option, on in-stock products only. The product's stock stays the total of its sizes.
 - This replaces the separate designs section and its price difference.
 - *Our call:* up to 5 attributes and 30 options each, names up to 30 characters, no repeated names. A variable product needs at least one attribute, and each attribute at least one option switched on.
 
@@ -47,12 +47,15 @@ Material   [Leather x] [Canvas x]              + option
 
 | Product | Tag | Customer can |
 |---|---|---|
-| In stock, pre-order off | none | Buy now |
-| In stock, pre-order on | Pre-order available | Buy now or pre-order |
-| Out of stock, pre-order on | Pre-order | Pre-order |
-| Out of stock, pre-order off | Out of stock | Nothing |
+| In stock, some left | none | Add to cart or buy now |
+| In stock, none left | Out of stock | Nothing until it is restocked |
+| Pre-order | Pre-order | Pre-order only |
 
-With sizes, a sold-out size can still be pre-ordered when pre-order is on.
+- The admin picks "In stock" or "Pre-order (made after ordering)" on the product form. This replaces the "Can be pre-ordered" switch.
+- A pre-order product has no stock count, and neither do its sizes. The form hides the stock boxes.
+- An in-stock product that runs out does **not** become a pre-order.
+- The server refuses a pre-order for an in-stock product, and a normal order for a pre-order product.
+- *Our call:* the admin can change a product from one to the other. Orders already placed are not affected. Going back to in stock, the admin enters the stock again.
 
 **Ordering**
 1. The customer chooses the options and a quantity, and taps Pre-order.
@@ -74,11 +77,10 @@ A short version is on the product page. The order page shows the date and what i
 
 **Fee and rules**
 - The fee follows the product's weight class (GHS 15, 30 or 50 today, less any seasonal discount), once per order. It applies whatever the marketplace commitment switch says.
-- An admin must confirm the weight class before pre-order can be switched on.
+- An admin must confirm the weight class before a product can be set as pre-order.
 - Unchanged: the fee must be paid within 48 hours or the order lapses. The fee is kept if the customer cancels, even if the delivery is late. Everything is refunded if Fastermall cancels.
 - *Our call:* unpaid pre-orders now count towards the limit on unpaid orders, since no admin checks them first.
 - *Our call:* one product per pre-order, with any quantity. Pre-orders don't go in the cart, because the cart is paid in full.
-- Pre-orders take nothing from stock.
 
 **What goes away**
 - The app hides custom requests, "My own design" and the request form. The Pre-orders page shows the customer's pre-orders and a button to the items that can be pre-ordered.
@@ -104,11 +106,12 @@ A short version is on the product page. The order page shows the date and what i
 
 Until a customer updates, the server refuses their order for a product with attributes other than size, and asks them to update the app. That is why real products wait for step 4.
 
-On 16 Dec 2026 none of the 12 live products had a size, an active design or pre-order switched on, so no live product needs converting.
+On 16 Dec 2026 none of the 12 live products had a size, an active design or pre-order switched on, so no live product needs converting. They all start as in stock.
 
 ## Checks
 - Choices: missing, switched off, from another product, and two choices of one product in the cart.
 - Date: paid just before and after midnight, paid a day late, closed days, a payment confirmed late.
+- Separation: a pre-order for an in-stock product and a normal order for a pre-order product are both refused.
 - Money: fee only at first, full price on delivery, customer cancels, Fastermall cancels, unpaid after 48 hours.
 - Old app versions: simple products and products with sizes still order normally.
 

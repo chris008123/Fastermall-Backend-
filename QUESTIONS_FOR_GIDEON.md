@@ -61,7 +61,7 @@ Written 8 Dec 2026. Four features can't be built until these are answered. Each 
 18. **When a product has both designs and sizes, does the customer choose both?** For example "red, XL". Suggested: yes, and stock is counted for each pair. This is the most work of everything here, so say if designs and sizes never appear on the same product.
 
 **Answered (decided 16 Dec 2026, not built yet):** see `docs/superpowers/specs/2026-12-16-variable-products-and-preorders-design.md`.
-15. Yes. In-stock items are paid for in full at checkout. Pre-orders need no quote: the customer pays the **commitment fee** now and the full price **on delivery**, exactly **3 days** after paying the fee. Only products an admin has set as pre-order can be pre-ordered; custom requests will be hidden.
+15. Yes. In-stock items are paid for in full at checkout. Pre-orders need no quote: the customer pays the **commitment fee** now and the full price **on delivery**, exactly **3 days** after paying the fee. A product is either in stock or pre-order (made after ordering), never both; the admin chooses. Custom requests will be hidden.
 16. No. Sizes keep their own stock, as today.
 17. No. Every design costs the product price.
 18. Yes. Products can have any attributes (color, size and others), and the customer chooses one option from each.
