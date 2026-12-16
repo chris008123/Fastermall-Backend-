@@ -210,6 +210,9 @@ model Product {
   // Sizes (S, M, XL; 40, 41...), each with its own stock. Empty for a product
   // without sizes. When there are sizes, `stock` above is their total.
   sizes            ProductSize[]
+  // Other choices (Color, Material...), each with its own options. The
+  // customer picks one option from each; every option costs the price above.
+  attributes       ProductAttribute[]
   // Customers may request this product made to order (see PreOrderRequest).
   allowsPreOrder   Boolean            @default(false)
   // Usual days from accepting a quote to delivery, shown in the app.
@@ -327,6 +330,12 @@ model Order {
   // commitment order whose one line is the quoted price. Not taken from stock.
   preOrderId          String?          @unique
   preOrder            PreOrderRequest? @relation(fields: [preOrderId], references: [id], onDelete: SetNull)
+  // A pre-order product ordered without a quote (decided 16 Dec 2026): the
+  // fee now, the price on delivery, 3 days after the fee is paid. Not taken
+  // from stock. preOrderDateSetAt: when the delivery date was fixed, which is
+  // when the fee was paid; until then the window is only an estimate.
+  isPreOrder          Boolean          @default(false)
+  preOrderDateSetAt   DateTime?
 
   @@unique([customerId, idempotencyKey])
   @@index([deliveryWindowStart])
@@ -358,6 +367,9 @@ model OrderItem {
   sizeId          String?
   sizeLabel       String?
   size            ProductSize? @relation(fields: [sizeId], references: [id], onDelete: SetNull)
+  // Marketplace: the options chosen, copied at order time so later edits to
+  // the product don't change it: [{ attributeId, name, optionId, label }].
+  attributes      Json?
 
   @@map("order_items")
 }
@@ -378,6 +390,41 @@ model ProductSize {
 
   @@index([productId, sortOrder])
   @@map("product_sizes")
+}
+
+// Something to choose on a marketplace product, e.g. Color (decided 16 Dec
+// 2026). Sizes are kept apart (ProductSize) because only they have stock.
+model ProductAttribute {
+  id        String                   @id @default(uuid())
+  productId String
+  name      String
+  sortOrder Int                      @default(0)
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+  product   Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options   ProductAttributeOption[]
+
+  @@index([productId, sortOrder])
+  @@map("product_attributes")
+}
+
+// One option of an attribute, e.g. Brown. Switched off (isActive false) when
+// it can't be had for now.
+model ProductAttributeOption {
+  id          String           @id @default(uuid())
+  attributeId String
+  label       String
+  isActive    Boolean          @default(true)
+  // One of the product's own photos, shown when the option is picked.
+  imageId     String?
+  sortOrder   Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  attribute   ProductAttribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  image       ProductImage?    @relation(fields: [imageId], references: [id], onDelete: SetNull)
+
+  @@index([attributeId, sortOrder])
+  @@map("product_attribute_options")
 }
 
 model LaundryCatalogItem {
@@ -960,7 +1007,7 @@ model LegalPage {
 
 // A product photo stored in the public product-images bucket.
 model ProductImage {
-  id            String   @id @default(uuid())
+  id            String                   @id @default(uuid())
   productId     String
   // Public URL the apps load.
   url           String
@@ -974,9 +1021,10 @@ model ProductImage {
   // 400 px version for lists and cards, and its path in the bucket.
   thumbnailUrl  String?
   thumbnailPath String?
-  sortOrder     Int      @default(0)
-  createdAt     DateTime @default(now())
-  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sortOrder     Int                      @default(0)
+  createdAt     DateTime                 @default(now())
+  product       Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options       ProductAttributeOption[]
 
   @@index([productId, sortOrder])
   @@map("product_images")
