@@ -1003,3 +1003,31 @@ Decided 16 Dec 2026 (QUESTIONS_FOR_GIDEON.md 12-13). Food orders only.
 - `DELETE /admin/rider-ratings/:id`: removes it from the list and the average and clears the comment. The customer can't rate that delivery again.
 
 Migration `20261216090000_rider_ratings` (a new table).
+---
+
+## Variable products and pre-orders without a quote (17 Dec 2026)
+
+Design: `docs/superpowers/specs/2026-12-16-variable-products-and-preorders-design.md`. Simple and sized products work as before in older apps. An older app can't order a product with attributes (400 `OPTION_REQUIRED`), so add attributes to real products only once the new app is out.
+
+**Customer app: choices**
+- Products add `attributes: [{ id, name, options: [{ id, label, isActive, imageId, imageUrl }] }]`, only options that are on. `[]` for a simple product. Sizes stay in `sizes`. Ignore `variants`, their `priceDelta` and `preOrderLeadDays`.
+- `POST /orders` items add `optionIds`: one option id from each attribute. Errors (400): `OPTION_REQUIRED`, `OPTION_NOT_AVAILABLE` (off, deleted or not its own), `PREORDER_ONLY`.
+- Order items add `attributes: [{ attributeId, name, optionId, label }]`, or `null`.
+
+**Customer app: pre-orders**
+- `allowsPreOrder: true` now means a pre-order product: no stock, pre-order only. Never offer it on an in-stock product that has run out.
+- `GET /orders/preorder-preview?productId=&quantity=`: `{ fee, dueOnDelivery, payWithinHours, windows: { MORNING, AFTERNOON } }`, each window `{ slot, start, end, label }`, for paying now.
+- `POST /orders/preorder` `{ productId, sizeId?, optionIds?, quantity, slot: "MORNING" | "AFTERNOON", addressId? or addressLabel, notes? }` with an `Idempotency-Key` returns the order. Then pay the fee with `POST /payments/initialize { orderId }`, and on delivery the price with `purpose: "BALANCE"`.
+- Errors: 400 `NOT_A_PREORDER`, `SIZE_REQUIRED`, `SIZE_NOT_FOUND`, `OPTION_REQUIRED`, `OPTION_NOT_AVAILABLE`, `ADDRESS_REQUIRED`; 409 `TOO_MANY_UNPAID_ORDERS`; 409 `PREORDER_LAPSED` when paying after 48 hours.
+- Orders add `isPreOrder` and `preOrderDateSetAt`. While that is `null` the delivery window is an estimate and can't be moved (409 `FEE_NOT_PAID`). Paying the fee sets the date.
+- Notification type `PREORDER_CONFIRMED` with `orderId`.
+- `POST /preorders` answers 409 `CUSTOM_PREORDERS_OFF` once an admin switches custom requests off.
+
+**Admin console**
+- `GET` and `PUT /marketplace/products/:id/attributes`. `PUT` takes `{ attributes: [{ id?, name, options: [{ id?, label, imageId?, isActive? }] }] }`, the full list in order; leave out an id for a new one, `[]` for a simple product. `imageId` is one of the product's photos. `GET` includes options that are off.
+- Errors (400): `TOO_MANY_ATTRIBUTES` (5, sizes counting as one), `TOO_MANY_OPTIONS` (30), `ATTRIBUTE_NAME_INVALID` (1 to 30 characters), `ATTRIBUTE_DUPLICATE`, `ATTRIBUTE_NEEDS_OPTION`, `ATTRIBUTE_NAME_RESERVED` ("Size" goes in sizes), `IMAGE_NOT_FOUND`; 404 `ATTRIBUTE_NOT_FOUND`.
+- `allowsPreOrder` is the in stock / pre-order choice. `true` sets the product's and its sizes' stock to 0, and needs a weight class (400 `WEIGHT_CLASS_REQUIRED`). Going back to in stock, send `stock`, or the sizes again.
+- Orders show `isPreOrder`, and the choices on each item.
+- Setting `customPreOrdersEnabled` (default `true`).
+
+Migration `20261217090000_variable_products` (two new tables, three new columns).

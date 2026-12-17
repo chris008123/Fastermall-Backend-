@@ -36,11 +36,16 @@ Customers and staff are separate account tables with separate logins (`identity/
 - **Products** have:
   - a price and a stock count;
   - up to 5 photos, which an admin can crop on upload;
-  - optional designs (variants) and a rating;
+  - a rating (the old designs, `variants`, are no longer used and their price difference is ignored);
   - optional **sizes** (S, M, XL; 40, 41, 42), set by an admin per product (decided 9 Dec 2026):
     - each size has **its own stock**, and the product's stock is their total;
     - every size costs **the product's price**;
     - the customer **must pick a size**, and can't change it after ordering (cancel and order again);
+  - optional **attributes** (Color, Material, anything; decided 16 Dec 2026, `marketplace/product-attributes.service.ts`):
+    - at most 5 per product, sizes counting as one, with up to 30 options each;
+    - every option costs **the product's price** and has **no stock of its own**; an admin switches off one that can't be had;
+    - the customer **must pick one option from each**, and the names are copied onto the order (`OrderItem.attributes`);
+  - **in stock or pre-order, never both** (`allowsPreOrder`): a pre-order product is made after someone orders it, so it and its sizes have no stock. Running out doesn't make a product pre-order;
   - a **weight class**, `massClass`: NORMAL, MEDIUM or HEAVY. An admin sets it, and it defaults to NORMAL.
 - **Checkout**
   - Lines for the same product are merged.
@@ -83,7 +88,14 @@ Customers and staff are separate account tables with separate logins (`identity/
   - The switch stays **off until the customer app can pay the items on delivery**.
 - **Who delivers**: admins, not partners. An admin accepts the job (only once the order is paid) and marks it delivered.
 - **Reviews**: one per customer per product, allowed only after an order containing it was delivered.
-- **Pre-orders** (`preorders/`)
+- **Pre-ordering a pre-order product** (decided 16 Dec 2026, `orders.service.ts` `createDirectPreOrder`, `orders/preorder-window.ts`)
+  - No quote: one product in any quantity, outside the cart, as a marketplace order with `isPreOrder`.
+  - The **commitment fee** (the weight class's fee, less the seasonal discount) is paid now and the price **on delivery**, whatever `marketplaceCommitmentEnabled` says.
+  - It arrives **3 days after the day the fee is paid**, Ghana time, morning or afternoon as the customer chose. A closed day moves it to the next open one. Until the fee is paid the window is only an estimate (`preOrderDateSetAt` is null) and can't be moved.
+  - A full delivery window doesn't block it, but it counts towards the limit for other orders.
+  - The fee is due within **48 hours** or the order is cancelled. Unpaid ones count towards the unpaid order limit.
+  - The customer cancels: the fee is **kept**, even if the delivery is late. Fastermall cancels: refunded.
+- **Pre-orders by request and quote** (`preorders/`, being replaced by the above; new ones stop when an admin switches `customPreOrdersEnabled` off)
   - The customer asks for a product design or something fully custom.
   - An admin quotes a price and a date, and the customer accepts or declines.
   - **Paying for an accepted quote** (decided 12 Dec 2026, built 14 Dec 2026; accepting makes a marketplace commitment order linked by `Order.preOrderId`, not taken from stock; the request follows the order and becomes `EXPIRED` if the fee is not paid by `payBy`, see `preorders/preorder-payment.ts`): it works like a commitment order. The fee is set by the weight class the admin picks when quoting, and it is paid within 48 hours of accepting. The quoted price is paid on delivery. Delivery is within 3 days of paying the fee, in a window the customer picks. If the customer cancels, even after the 3 days, the fee is kept. If Fastermall cancels, everything is refunded. This always applies, whatever `marketplaceCommitmentEnabled` says. Details: `QUESTIONS_FOR_GIDEON.md` questions 6-10.
