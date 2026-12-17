@@ -1,5 +1,5 @@
 // Builds the explanatory pictures for the backend presentation.
-// Output: <out>/images/NN-name.svg and .png
+// Output: <out>/images/<part of the deck>/NN-name.svg and .png
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -86,6 +86,7 @@ const svgDoc = (w, h, body) =>
 const jobs = [];
 function save(name, w, h, body) {
   const svg = svgDoc(w, h, body);
+  fs.mkdirSync(path.dirname(path.join(IMG, name)), { recursive: true });
   fs.writeFileSync(path.join(IMG, name + '.svg'), svg);
   jobs.push(sharp(Buffer.from(svg), { density: 144 }).png().toFile(path.join(IMG, name + '.png')));
 }
@@ -124,7 +125,7 @@ function save(name, w, h, body) {
   b += arrow(1025, 235, 1152, 235, { color: 'orange' });
   b += arrow(1025, 515, 1152, 515, { color: 'purple' });
   b += txt(800, 728, 'Nobody in the dining room ever walks into the pantry. Everything goes through the kitchen.', { size: 22, color: 'grey', italic: true });
-  save('01-restaurant-analogy', W, H, b);
+  save('1-big-picture/01-restaurant-analogy', W, H, b);
 }
 
 // ── 02 Who uses it ───────────────────────────────────────────────────
@@ -150,7 +151,7 @@ function save(name, w, h, body) {
       b += txt(x + 44, 292 + j * 58, t, { size: 18.5, anchor: 'start' });
     });
   });
-  save('02-who-uses-it', W, H, b);
+  save('1-big-picture/02-who-uses-it', W, H, b);
 }
 
 // ── 03 Architecture map ──────────────────────────────────────────────
@@ -203,7 +204,7 @@ function save(name, w, h, body) {
     b += box(1320, y, 260, 105, { fill: light, stroke: col, title: t, sub: s, titleSize: 21, subSize: 16 });
     b += arrow(1252, y + 52, 1314, y + 52, { color: col, sw: 2.5 });
   });
-  save('03-architecture-map', W, H, b);
+  save('1-big-picture/03-architecture-map', W, H, b);
 }
 
 // ── 04 Journey of one request ────────────────────────────────────────
@@ -236,7 +237,7 @@ function save(name, w, h, body) {
   b += arrow(lastX, top[0] + bh + 3, lastX, top[1] - 6, { color: 'grey' });
   b += txt(800, 345, 'If any red step says no, the request stops right there and gets a clear error – nothing is saved.', { size: 21, color: 'red', italic: true });
   b += txt(800, 735, 'This happens for every single tap in every app, usually in a fraction of a second.', { size: 20, color: 'grey', italic: true });
-  save('04-request-journey', W, H, b);
+  save('1-big-picture/04-request-journey', W, H, b);
 }
 
 // ── 05 Order lifecycle ───────────────────────────────────────────────
@@ -270,7 +271,7 @@ function save(name, w, h, body) {
   b += box(1070, 475, 490, 150, { fill: 'tealPale', stroke: 'tealMid', title: 'Good to know: delivery windows', sub: 'Marketplace customers pick a slot, 10–12 or 4–6, from the next six open ones, and can move it to one of the two after it.', titleSize: 21, subSize: 16 });
   b += txt(800, 680, 'Retrying a slow request is safe: an “idempotency key” stops the same order being created twice.', { size: 19, color: 'grey', italic: true });
   b += txt(800, 720, 'Every step sends the customer a notification (in-app list + phone push).', { size: 19, color: 'grey', italic: true });
-  save('05-order-lifecycle', W, H, b);
+  save('5-journeys/01-order', W, H, b);
 }
 
 // ── 06 Payment flow (sequence) ───────────────────────────────────────
@@ -304,7 +305,7 @@ function save(name, w, h, body) {
       b += txt((x1 + x2) / 2, y - 22, label, { size: 19, color: 'ink', halo: true });
     }
   });
-  save('06-payment-flow', W, H, b);
+  save('5-journeys/03-payment', W, H, b);
 }
 
 // ── 07 Delivery job flow ─────────────────────────────────────────────
@@ -344,7 +345,7 @@ function save(name, w, h, body) {
     if (i < 3) b += arrow(x + 322, 655, x + 376, 655, { color: 'grey' });
   });
   b += txt(800, 750, 'THE MONEY SIDE: a fixed amount per delivery, plus what the partner paid the restaurant. Above GH₵ 200, a second admin approves.', { size: 19, color: 'grey', italic: true });
-  save('07-delivery-flow', W, H, b);
+  save('5-journeys/04-delivery', W, H, b);
 }
 
 // ── 08 Laundry flow ──────────────────────────────────────────────────
@@ -367,7 +368,7 @@ function save(name, w, h, body) {
   b += box(40, 490, 490, 190, { fill: 'purpleLight', stroke: 'purple', title: 'Many laundries, one app', sub: 'Customers choose an approved, open laundry (best rated first) and order from its price list. They can rate it after a completed order.', titleSize: 21, subSize: 17 });
   b += box(555, 490, 490, 190, { fill: 'tealPale', stroke: 'tealMid', title: 'Staff only see their own', sub: 'Laundry staff are tied to one laundry. They can only view and move orders belonging to it.', titleSize: 21, subSize: 17 });
   b += box(1070, 490, 490, 190, { fill: 'orangeLight', stroke: 'orange', title: 'Customer kept informed', sub: 'Each stage sends a notification. Admins collect and return clothes between 5 and 8 PM.', titleSize: 21, subSize: 17 });
-  save('08-laundry-flow', W, H, b);
+  save('5-journeys/05-laundry', W, H, b);
 }
 
 // ── 09 Partner onboarding ────────────────────────────────────────────
@@ -392,7 +393,7 @@ function save(name, w, h, body) {
   });
   b += box(30, 430, 760, 170, { fill: 'tealPale', stroke: 'tealMid', title: ['Why a code instead of a password in the email?'], sub: 'Nobody, not even the admin, ever knows the partner’s password. If the email fails, the partner can ask for a new code or an admin can set one.', titleSize: 20, subSize: 17 });
   b += box(810, 430, 760, 170, { fill: 'redLight', stroke: 'red', title: ['Staff accounts can be switched off instantly'], sub: 'Each staff login is a “session” checked on every request. Logging out, a password reset or deactivation ends it immediately.', titleSize: 20, subSize: 17 });
-  save('09-partner-onboarding', W, H, b);
+  save('5-journeys/06-new-partner', W, H, b);
 }
 
 // ── 10 Events ────────────────────────────────────────────────────────
@@ -414,7 +415,7 @@ function save(name, w, h, body) {
     b += box(x, 525, 420, 150, { fill: 'white', stroke: col, sw: 3, title: t, sub: s, titleSize: 22, subSize: 17 });
   });
   b += txt(800, 725, '…AND OTHER DEPARTMENTS REACT. No department needs to know how the others work inside.', { size: 19, color: 'grey', italic: true });
-  save('10-event-bus', W, H, b);
+  save('3-how-they-connect/02-event-bus', W, H, b);
 }
 
 // ── 11 Data map ──────────────────────────────────────────────────────
@@ -439,7 +440,7 @@ function save(name, w, h, body) {
       b += txt(mx + 113, my + 22, m, { size: 16, color: 'ink' });
     });
   });
-  save('11-data-map', W, H, b);
+  save('7-er-diagrams/00-table-list', W, H, b);
 }
 
 // ── 12 Security layers ───────────────────────────────────────────────
@@ -469,7 +470,7 @@ function save(name, w, h, body) {
   b += box(900, 540, 670, 230, { fill: 'tealPale', stroke: 'tealMid' });
   b += txt(1235, 575, 'PLUS', { size: 21, bold: true, color: 'tealMid' });
   b += txt(1235, 680, ['Passwords & codes stored scrambled (bcrypt)', 'Accounts lock after 5 wrong passwords', 'Paystack messages verified by signature', 'Unsafe settings stop the server starting', 'Admin actions written to an audit log'], { size: 18.5, lh: 29, valign: 'middle' });
-  save('12-security-layers', W, H, b);
+  save('8-safety/01-security-layers', W, H, b);
 }
 
 // ── 13 Audit scorecard ───────────────────────────────────────────────
@@ -498,7 +499,7 @@ function save(name, w, h, body) {
     b += txt(560, y + 32, g, { size: 24, bold: true, color: 'white' });
     b += txt(660, y + 31, why, { size: 19.5, color: 'ink', anchor: 'start' });
   });
-  save('13-audit-scorecard', W, H, b);
+  save('9-audit/01-scorecard', W, H, b);
 }
 
 // ── 14 Deploy flow ───────────────────────────────────────────────────
@@ -522,7 +523,7 @@ function save(name, w, h, body) {
   });
   b += box(30, 320, 760, 190, { fill: 'orangeLight', stroke: 'orange', title: 'Back up first', sub: 'Take a Supabase backup before every release. Migrations normally only add things, but a backup makes any mistake reversible.', titleSize: 21, subSize: 17 });
   b += box(810, 320, 760, 190, { fill: 'redLight', stroke: 'red', title: 'Secrets never go in Git', sub: 'Passwords and keys live only in Render’s settings and a local .env file (which Git ignores). The server refuses to start in production with unsafe values.', titleSize: 21, subSize: 17 });
-  save('14-deploy-flow', W, H, b);
+  save('8-safety/02-going-live', W, H, b);
 }
 
 // ── 15 Photo uploads ─────────────────────────────────────────────────
@@ -559,7 +560,7 @@ function save(name, w, h, body) {
     b += txt(420 + len + 16, yy + 22, txtv, { size: 19, bold: true, color: col, anchor: 'start' });
   });
   b += txt(800, 670, 'Sizes are typical, not exact. Lists load the thumbnail, so they open fast on mobile data. Older photos stay as they were.', { size: 18, color: 'grey', italic: true });
-  save('15-photo-uploads', W, H, b);
+  save('5-journeys/07-photo-upload', W, H, b);
 }
 
 // ── 16 How the components connect ────────────────────────────────────
@@ -591,7 +592,7 @@ function save(name, w, h, body) {
   b += arrow(1343, 355, 1404, 355, { color: 'amber', dash: true }) + arrow(1343, 585, 1404, 585, { color: 'amber', dash: true });
   b += arrow(0, 0, 0, 0, { path: 'M485,570 L485,625 L1060,625 L1125,605', color: 'purple', label: 'collect and return', lx: 780, ly: 605 });
   b += box(30, 690, 1545, 90, { fill: 'tealPale', stroke: 'tealMid', title: 'Admin, support and promotions sit across all of these', sub: 'Admins see and change every part; help tickets and offers can be about any of them', titleSize: 20, subSize: 16, twrap: 80, wrap: 120 });
-  save('16-component-map', W, H, b);
+  save('3-how-they-connect/01-component-map', W, H, b);
 }
 
 // ── 17 One food order across every component ─────────────────────────
@@ -615,7 +616,7 @@ function save(name, w, h, body) {
     b += txt(x + 68, y + 44, wrap(t, 15), { size: 15.5, valign: 'middle', lh: 19 });
     b += badge(x + 6, y + 4, i + 1, { fill: col, r: 15, size: 15 });
   });
-  save('17-order-across', W, H, b);
+  save('3-how-they-connect/03-order-across', W, H, b);
 }
 
 // ── 18 Pre-ordering ──────────────────────────────────────────────────
@@ -645,7 +646,173 @@ function save(name, w, h, body) {
   b += `<rect x="130" y="590" width="180" height="70" rx="12" fill="${c('orange')}"/>` + txt(220, 625, 'GH₵ 15 now', { size: 22, bold: true, color: 'white' });
   b += `<rect x="322" y="590" width="1150" height="70" rx="12" fill="${c('green')}"/>` + txt(897, 625, 'GH₵ 400 when it arrives', { size: 22, bold: true, color: 'white' });
   b += txt(800, 692, 'Fees: 15 normal, 30 medium, 50 heavy. Admins can change them and add a seasonal discount.', { size: 18, color: 'grey', italic: true });
-  save('18-preorder-flow', W, H, b);
+  save('5-journeys/02-preorder', W, H, b);
+}
+
+// ══ Data flow diagrams (Gane–Sarson): square = outside person or service,
+// rounded box with a number = process, open box with a D number = data store.
+const dfd = {
+  ext: (x, y, w, h, t, again) => `<rect x="${x + 6}" y="${y + 6}" width="${w}" height="${h}" fill="${c('line')}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c('amberLight')}" stroke="${c('amber')}" stroke-width="2.5"/>`
+    + (again ? `<path d="M${x},${y + 20} L${x + 20},${y}" stroke="${c('amber')}" stroke-width="2.5"/>` : '') + txt(x + w / 2, y + h / 2, wrap(t, Math.max(8, Math.floor(w / 11.5))), { size: 21, bold: true, valign: 'middle' }),
+  proc: (x, y, w, h, n, t) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${c('tealLight')}" stroke="${c('teal')}" stroke-width="3"/><path d="M${x},${y + 32} H${x + w}" stroke="${c('teal')}" stroke-width="2"/>`
+    + txt(x + w / 2, y + 17, n, { size: 18, bold: true, color: 'teal' }) + txt(x + w / 2, y + 32 + (h - 32) / 2, wrap(t, Math.floor(w / 11.5)), { size: 20, bold: true, valign: 'middle', lh: 23 }),
+  store: (x, y, w, h, n, t) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c('purpleLight')}"/><path d="M${x + w},${y} H${x} V${y + h} H${x + w} M${x + 50},${y} V${y + h}" fill="none" stroke="${c('purple')}" stroke-width="2.5"/>`
+    + txt(x + 25, y + h / 2, n, { size: 18, bold: true, color: 'purple' }) + txt(x + 50 + (w - 50) / 2, y + h / 2, wrap(t, Math.floor((w - 50) / 10)), { size: 19, bold: true, valign: 'middle', lh: 21 }),
+  flow: (x1, y1, x2, y2, t, lx, ly, o = {}) => arrow(x1, y1, x2, y2, { color: 'grey', sw: 2.5 }) + (t ? txt(lx ?? (x1 + x2) / 2, ly ?? (y1 + y2) / 2 - 14, t, { size: 18, color: 'ink', halo: true, lh: 21, valign: 'middle', ...o }) : ''),
+};
+
+// ── How to read a DFD ────────────────────────────────────────────────
+{
+  const W = 1600, H = 640; let b = '';
+  const line = (y, t, s) => txt(400, y - 14, t, { anchor: 'start', size: 25, bold: true }) + txt(400, y + 18, s, { anchor: 'start', size: 21, color: 'grey' });
+  b += dfd.ext(60, 30, 230, 80, 'Customer') + line(70, 'Outside person or service', 'Gives data to the system or gets data from it. A cut corner means it is drawn twice.');
+  b += dfd.proc(60, 145, 230, 100, '3', 'Take orders') + line(195, 'Process', 'Work the system does on the data. 3.1 and 3.2 are steps inside process 3.');
+  b += dfd.store(60, 290, 230, 64, 'D3', 'Orders') + line(322, 'Data store', 'Where the data rests: a group of database tables.');
+  b += arrow(60, 425, 290, 425, { color: 'grey', sw: 3 }) + line(425, 'Data flow', 'Data moving, named after what moves. It shows what data goes where, not the order of events.');
+  b += `<rect x="30" y="480" width="1540" height="140" rx="18" fill="${c('tealPale')}" stroke="${c('tealMid')}" stroke-width="2"/>`;
+  b += txt(800, 524, 'Each level opens up the one before it', { size: 24, bold: true, color: 'teal' });
+  b += txt(800, 572, 'Level 0: the whole system as one box.   Level 1: its seven processes.   Level 2: the steps inside one process.', { size: 21 });
+  save('4-data-flow/01-how-to-read', W, H, b);
+}
+
+// ── Level 0: the context ─────────────────────────────────────────────
+{
+  const W = 1900, H = 860; let b = '';
+  const px = 730, pw = 440, py = 170, ph = 520;
+  const side = (x, left, rows) => rows.forEach(([t, inn, out], i) => {
+    const y = 30 + i * 212, h = 130, mid = y + h / 2;
+    const ey = Math.min(py + ph - 50, Math.max(py + 50, mid)), a = left ? x + 210 : x, e = left ? px : px + pw;
+    b += dfd.ext(x, y, 210, h, t);
+    const mx = (a + e) / 2, my = (mid + ey) / 2;
+    b += dfd.flow(a + (left ? 8 : -2), mid - 24, e, ey - 24, inn, mx, my - 46) + dfd.flow(e, ey + 24, a + (left ? 10 : -4), mid + 24, out, mx, my + 46);
+  });
+  side(30, true, [['Customer', 'details, baskets, ratings', 'prices, order status, codes'], ['Delivery partner', 'application, steps, codes', 'jobs, earnings, messages'], ['Vendor', 'menu, prices, photos', 'their menu as saved'], ['Laundry staff', 'stages, tags', 'laundry orders to work on']]);
+  side(1660, false, [['Admin', 'products, fees, decisions', 'reports, alerts, lists'], ['Paystack', 'proof of payment', 'amount, reference, refunds'], ['Expo push and email', 'delivery result', 'messages, codes'], ['Google', 'who the person is', 'sign-in check']]);
+  b += `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="30" fill="${c('tealLight')}" stroke="${c('teal')}" stroke-width="4"/><path d="M${px},${py + 70} H${px + pw}" stroke="${c('teal')}" stroke-width="3"/>`;
+  b += txt(px + pw / 2, py + 36, '0', { size: 34, bold: true, color: 'teal' }) + txt(px + pw / 2, 420, ['The Fastermall', 'system'], { size: 40, bold: true, color: 'teal', lh: 50, valign: 'middle' });
+  b += txt(px + pw / 2, 530, ['three apps, one backend,', 'one database'], { size: 23, color: 'grey', lh: 30 });
+  save('4-data-flow/02-level-0-context', W, H, b);
+}
+
+// ── Level 1: the seven processes ─────────────────────────────────────
+{
+  const W = 1900, H = 840; let b = '';
+  const { ext, proc, store, flow } = dfd;
+  const L = 450, R = 1235, PW = 245, S = 845, SW = 245, A = L + PW, B = S + SW;
+  // between processes and stores
+  b += flow(A, 80, S, 62, 'accounts', 770, 52) + flow(S, 85, A, 265, '') + txt(738, 160, 'address', { size: 18, halo: true });
+  b += flow(S, 182, A, 285, 'prices', 800, 232) + flow(A, 315, S, 300, 'order', 770, 292) + flow(S, 322, A, 490, '') + txt(742, 400, 'amount due', { size: 18, halo: true });
+  b += flow(S, 425, A, 515, 'amount due', 800, 468) + flow(A, 545, S, 535, 'payment', 770, 524) + flow(S, 555, A, 705, '') + txt(742, 640, '“paid”', { size: 18, halo: true });
+  b += flow(S, 660, A, 740, '“on the way”', 806, 704) + flow(A, 775, S, 782, 'message', 770, 762);
+  b += flow(R, 95, B, 165, 'products, fees', 1158, 108) + flow(B, 190, R, 325, '') + txt(1170, 238, 'price list', { size: 18, halo: true });
+  b += flow(R, 375, B, 415, 'stage', 1192, 372) + flow(B, 310, R, 590, '') + txt(1135, 360, 'address', { size: 18, halo: true });
+  b += flow(B, 540, R, 615, '“paid”', 1150, 548) + flow(R, 655, B, 655, 'job, earning', 1163, 676);
+  // left side
+  b += ext(20, 40, 180, 440, 'Customer') + ext(20, 545, 180, 90, 'Paystack') + ext(20, 705, 180, 90, 'Everyone');
+  b += flow(208, 90, L, 90, 'name, email, code') + flow(208, 270, L, 270, 'basket, address, time') + flow(L, 318, 210, 318, 'total, order status', 329, 340);
+  b += flow(208, 462, L, 500, 'MoMo or card', 320, 456) + flow(L, 535, 210, 572, 'amount', 300, 535) + flow(208, 612, L, 558, 'proof', 350, 608) + flow(L, 745, 210, 745, 'messages, push');
+  // right side
+  b += ext(1695, 30, 180, 75, 'Admin') + ext(1695, 130, 180, 75, 'Vendor') + ext(1695, 280, 180, 75, 'Customer', true) + ext(1695, 380, 180, 75, 'Laundry staff') + ext(1695, 545, 180, 90, 'Delivery partner') + ext(1695, 670, 180, 75, 'Admin', true);
+  const E = R + PW;
+  b += flow(1695, 67, E, 80, 'products, fees', 1588, 56) + flow(1695, 167, E, 115, 'menu, photos', 1588, 160) + flow(1695, 317, E, 335, 'clothes, laundry', 1588, 308) + flow(1695, 417, E, 375, 'stage done', 1588, 415);
+  b += flow(1695, 572, E, 592, 'claim, steps, code', 1588, 562) + flow(E, 622, 1689, 606, 'jobs, earnings', 1588, 632) + flow(1695, 707, E, 655, 'shop deliveries', 1588, 702);
+  [[40, '1', 'Look after accounts'], [240, '3', 'Take orders'], [470, '4', 'Take payments'], [690, '7', 'Tell people']].forEach(([y, n, t]) => { b += proc(L, y, PW, 110, n, t); });
+  [[40, '2', 'Keep the catalogue'], [300, '6', 'Run laundry'], [570, '5', 'Deliver']].forEach(([y, n, t]) => { b += proc(R, y, PW, 110, n, t); });
+  [[40, 'D1', 'People'], [148, 'D2', 'Catalogue, fees'], [278, 'D3', 'Orders'], [390, 'D4', 'Laundry orders'], [510, 'D5', 'Payments'], [625, 'D6', 'Deliveries, wallet'], [755, 'D7', 'Messages']].forEach(([y, n, t]) => { b += store(S, y, SW, 58, n, t); });
+  save('4-data-flow/03-level-1-whole-system', W, H, b);
+}
+
+// ── Level 2: the steps inside a process ──────────────────────────────
+// Processes run left to right; people are above and stores below. Positions
+// are in process numbers: 0 is the middle of the first, 1 of the second.
+function level2(name, procs, between, people, stores, flows, start, end) {
+  const W = 1900, H = 740, n = procs.length, step = (W - 150) / n, pw = step - 96, at = (i) => 75 + step * (i + 0.5);
+  const PY = 305, PH = 130, TOP = 30, TH = 80, BOT = 620, BH = 70; let b = '';
+  for (const [x, dir, t, side] of flows) {
+    const top = dir === 'in' || dir === 'out', X = at(x);
+    const [y1, y2] = { in: [TOP + TH + 8, PY], out: [PY, TOP + TH + 10], save: [PY + PH, BOT], read: [BOT, PY + PH] }[dir];
+    b += dfd.flow(X, y1, X, y2, wrap(t, 13), X + (side === 'left' ? -10 : 10), top ? 208 : 528, { anchor: side === 'left' ? 'end' : 'start' });
+  }
+  procs.forEach(([num, t], i) => { b += dfd.proc(at(i) - pw / 2, PY, pw, PH, num, t); });
+  between.forEach((t, i) => { const x1 = at(i) + pw / 2, x2 = at(i + 1) - pw / 2; b += dfd.flow(x1, PY + 92, x2, PY + 92, wrap(t, 9), (x1 + x2) / 2, PY + 92 - 12 - wrap(t, 9).length * 10.5); });
+  const span = (a, z) => [at(a), at(z) - at(a)];
+  people.forEach(([t, a, z, again]) => { const [x, w] = span(a, z); b += dfd.ext(x, TOP, w, TH, t, again); });
+  stores.forEach(([num, t, a, z]) => { const [x, w] = span(a, z); b += dfd.store(x, BOT, w, BH, num, t); });
+  if (start) b += dfd.flow(2, PY + 92, at(0) - pw / 2, PY + 92, wrap(start, 9), 62, PY + 50);
+  if (end) b += dfd.flow(at(n - 1) + pw / 2, PY + 92, W - 4, PY + 92, wrap(end, 9), W - 62, PY + 50);
+  save(name, W, H, b);
+}
+level2('4-data-flow/04-level-2-orders-and-payments',
+  [['3.1', 'Check the basket'], ['3.2', 'Work out the price'], ['3.3', 'Hold stock, save the order'], ['4.1', 'Open the bill'], ['4.2', 'Ask for the money'], ['4.3', 'Prove it was paid']],
+  ['items', 'total', 'new order', 'bill', 'ref.'],
+  [['Customer', -0.35, 4.02], ['Paystack', 4.12, 5.35]],
+  [['D2', 'Catalogue, fees', -0.35, 1.87], ['D3', 'Orders', 1.97, 2.95], ['D5', 'Payments', 3.05, 5.35]],
+  [[0, 'in', 'items, address, time'], [2, 'out', 'order number, total'], [3.88, 'in', 'MoMo or card', 'left'], [4.22, 'out', 'amount, reference'], [5, 'in', 'signed message'],
+    [0, 'read', 'what is available'], [1, 'read', 'prices, fees'], [1.75, 'save', 'stock held', 'left'], [2.2, 'save', 'order'], [2.85, 'read', 'amount due', 'left'], [3.2, 'save', 'unpaid bill'], [5, 'save', 'paid, time']], null, 'paid');
+level2('4-data-flow/05-level-2-delivery',
+  [['5.1', 'Open the job'], ['5.2', 'Offer the job'], ['5.3', 'Give it to one person'], ['5.4', 'Follow each step'], ['5.5', 'Check the code'], ['5.6', 'Pay the rider']],
+  ['job', 'offer', 'rider', 'arrived', 'done'],
+  [['Delivery partner', 0.65, 4.4], ['Admin', 4.65, 5.35]],
+  [['D6', 'Deliveries, wallet', -0.35, 5.35]],
+  [[1, 'out', 'new job, shop'], [2, 'in', '“I will take it”'], [3, 'in', 'step done'], [4, 'in', 'the customer’s 6-digit code'], [5, 'in', 'transfer number'],
+    [0, 'save', 'new job'], [1, 'read', 'open jobs'], [2, 'save', 'who has it'], [3, 'save', 'step, time'], [4, 'read', 'the saved code'], [5, 'save', 'earning, cash-out']], 'paid', null);
+level2('4-data-flow/06-level-2-laundry',
+  [['6.1', 'Take the booking'], ['6.2', 'Collect the clothes'], ['6.3', 'Check and tag'], ['6.4', 'Wash, dry, iron, pack'], ['6.5', 'Return the clothes'], ['6.6', 'Work out the money']],
+  ['paid order', 'clothes', 'tags', 'packed', 'done'],
+  [['Customer', -0.35, 0.35], ['Admin', 0.65, 1.35], ['Laundry staff', 1.65, 3.35], ['Admin', 3.65, 5.35, true]],
+  [['D2', 'Catalogue, fees', -0.35, 0.42], ['D4', 'Laundry orders', 0.55, 5.35]],
+  [[0, 'in', 'laundry, items'], [1, 'in', 'collected'], [2, 'in', 'what came, tags'], [3, 'in', 'stage done'], [4, 'in', 'returned'], [5, 'in', 'payout made'],
+    [0, 'read', 'price list'], [1, 'read', 'address, evening'], [2, 'save', 'tag for each item'], [3, 'save', 'stage'], [4, 'save', 'completed'], [5, 'read', 'washing price, commission %']], null, null);
+
+// ══ Business rules ═══════════════════════════════════════════════════
+// ── How a product is sold ────────────────────────────────────────────
+{
+  const W = 1700, H = 760; let b = '';
+  const q = (x, y, w, h, t) => `<path d="M${x},${y - h / 2} L${x + w / 2},${y} L${x},${y + h / 2} L${x - w / 2},${y} Z" fill="${c('amberLight')}" stroke="${c('amber')}" stroke-width="3"/>` + txt(x, y, wrap(t, 17), { size: 21, bold: true, valign: 'middle', lh: 25 });
+  b += arrow(850, 92, 850, 122, { color: 'grey' });
+  b += arrow(0, 0, 0, 0, { path: 'M690,205 L470,205 L470,292', color: 'green', label: 'yes: in stock', lx: 570, ly: 186 });
+  b += arrow(0, 0, 0, 0, { path: 'M1010,205 L1400,205 L1400,472', color: 'orange', label: 'no: it is made after ordering', lx: 1205, ly: 186 });
+  b += arrow(0, 0, 0, 0, { path: 'M310,375 L210,375 L210,472', color: 'tealMid', label: 'off (now)', lx: 258, ly: 354 });
+  b += arrow(0, 0, 0, 0, { path: 'M630,375 L790,375 L790,472', color: 'purple', label: 'on', lx: 712, ly: 354 });
+  b += box(670, 25, 360, 66, { fill: 'tealPale', stroke: 'tealMid', title: 'An admin adds a product', titleSize: 22 });
+  b += q(850, 205, 320, 160, 'Is it ready to hand over?') + q(470, 375, 320, 160, 'Is the commitment switch on?');
+  b += box(30, 480, 360, 250, { fill: 'greenLight', stroke: 'green', sw: 3, title: 'Pay in full', sub: ['Now: items + flat delivery fee', 'On delivery: nothing', 'Arrives: the time you picked', 'Stock is held when you order'], titleSize: 25, subSize: 19 });
+  b += box(610, 480, 360, 250, { fill: 'purpleLight', stroke: 'purple', sw: 3, title: 'Commitment order', sub: ['Now: the fee only', 'On delivery: the items', 'Arrives: the time you picked', 'Stock is held when you order'], titleSize: 25, subSize: 19 });
+  b += box(1200, 480, 400, 250, { fill: 'orangeLight', stroke: 'orange', sw: 3, title: 'Pre-order', sub: ['Now: the fee only', 'On delivery: the price', 'Arrives: 3 days after the fee is paid', 'No stock: it is made for you'], titleSize: 25, subSize: 19 });
+  save('6-business-rules/01-how-a-product-is-sold', W, H, b);
+}
+// ── The life of an order, and who may cancel ─────────────────────────
+{
+  const W = 1700, H = 700; let b = '';
+  const st = [['Waiting', 'not paid yet', 'orange'], ['Confirmed', 'paid', 'green'], ['Preparing', 'being packed or cooked', 'purple'], ['On the way', 'out for delivery', 'purple'], ['Delivered', 'finished', 'green']];
+  const bw = 260, gap = 80, x = (i) => 40 + i * (bw + gap);
+  st.forEach(([t, s, col], i) => {
+    b += box(x(i), 40, bw, 130, { fill: 'white', stroke: col, sw: 3.5, title: t, sub: s, titleSize: 26, subSize: 19 });
+    if (i < 4) b += arrow(x(i) + bw + 3, 105, x(i + 1) - 4, 105, { color: 'grey' });
+  });
+  const bar = (y, a, z, col, light, t) => `<rect x="${x(a)}" y="${y}" width="${x(z) + bw - x(a)}" height="74" rx="14" fill="${c(light)}" stroke="${c(col)}" stroke-width="2.5"/>` + txt((x(a) + x(z) + bw) / 2, y + 38, t, { size: 21, bold: true, color: col });
+  b += bar(220, 0, 1, 'tealMid', 'tealPale', 'The customer can cancel here');
+  b += bar(315, 0, 3, 'red', 'redLight', 'Fastermall can cancel any time before delivery');
+  b += bar(410, 0, 2, 'amber', 'amberLight', 'Cancelled here: the stock goes back on the shelf');
+  b += bar(220, 4, 4, 'green', 'greenLight', 'Cannot be undone');
+  b += box(40, 530, 790, 140, { fill: 'tealPale', stroke: 'tealMid', title: 'An order only moves forward', sub: 'Nobody, not even an admin, can move it back a step or reopen a finished order.', titleSize: 22, subSize: 19 });
+  b += box(870, 530, 790, 140, { fill: 'tealPale', stroke: 'tealMid', title: 'A refund is made on the payment', sub: 'An admin refunds the payment, not the order. Two admins cannot both send the same refund.', titleSize: 22, subSize: 19 });
+  save('6-business-rules/02-life-of-an-order', W, H, b);
+}
+// ── Money examples ───────────────────────────────────────────────────
+{
+  const W = 1700, H = 800; let b = '';
+  const seg = (x, y, w, col, t, s) => `<rect x="${x}" y="${y}" width="${w}" height="80" rx="10" fill="${c(col)}"/>` + txt(x + w / 2, y + (s ? 29 : 41), t, { size: 21, bold: true, color: 'white' }) + (s ? txt(x + w / 2, y + 57, s, { size: 17, color: 'white' }) : '');
+  const head = (y, t, s) => txt(40, y, t, { anchor: 'start', size: 25, bold: true, color: 'teal' }) + txt(40, y + 33, s, { anchor: 'start', size: 19, color: 'grey' });
+  b += head(30, 'Laundry: washing GH₵ 100, pickup GH₵ 5, commission 15%', 'The commission is taken on the washing price only. The pickup fee is all Fastermall’s.');
+  b += seg(40, 90, 1290, 'purple', 'GH₵ 85', 'to the laundry') + seg(1340, 90, 225, 'teal', 'GH₵ 15', 'commission') + seg(1575, 90, 95, 'tealMid', 'GH₵ 5', 'pickup');
+  b += head(230, 'One commitment fee: cups, a fan and a fridge in the same order', 'Only the heaviest item sets the fee, and it is charged once.');
+  b += box(40, 290, 330, 80, { r: 10, title: 'Cups: normal', sub: 'GH₵ 15', titleSize: 20, subSize: 17 }) + box(390, 290, 430, 80, { r: 10, title: 'Fan: medium', sub: 'GH₵ 30', titleSize: 20, subSize: 17 }) + seg(840, 290, 480, 'orange', 'Fridge: heavy', 'GH₵ 50') + txt(1500, 331, 'Fee: GH₵ 50', { size: 27, bold: true, color: 'orange' });
+  b += head(430, 'A rider’s wallet after 10 deliveries', 'A fixed amount for each delivery: 10 × GH₵ 15 = GH₵ 150.');
+  b += seg(40, 490, 1080, 'amber', 'GH₵ 100', 'cashed out') + seg(1130, 490, 540, 'green', 'GH₵ 50', 'left in the wallet');
+  b += head(630, 'A food order: dish GH₵ 40, two extras GH₵ 10, vendor’s delivery fee GH₵ 10', 'Paid in full when ordering.');
+  b += seg(40, 690, 1080, 'red', 'GH₵ 40', 'dish') + seg(1130, 690, 265, 'orange', 'GH₵ 10', 'extras') + seg(1405, 690, 265, 'tealMid', 'GH₵ 10', 'delivery');
+  save('6-business-rules/03-money-examples', W, H, b);
 }
 
 Promise.all(jobs).then(() => console.log('images:', jobs.length)).catch((e) => { console.error(e); process.exit(1); });
