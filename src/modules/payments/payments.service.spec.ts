@@ -53,6 +53,17 @@ describe('PaymentsService.initialize', () => {
     expect(provider.initialize).not.toHaveBeenCalled();
   });
 
+  it('the same for a pre-order placed without a quote, in its own words', async () => {
+    const { svc, prisma } = setup();
+    prisma.payment.findFirst.mockResolvedValue(pending);
+    prisma.order.findUnique.mockResolvedValue({ status: 'PENDING', isPreOrder: true, createdAt: new Date(Date.now() - 49 * 3600_000), deliveryWindowStart: null });
+    const err = await svc.initialize('u1', { orderId: 'o1', method: 'MOBILE_MONEY' } as any).catch((e) => e);
+    expect(err.getResponse()).toEqual({
+      message: 'The time to pay this fee has passed. Place the pre-order again if you still want it.',
+      code: 'PREORDER_LAPSED',
+    });
+  });
+
   it('a pre-order fee can be paid within the 48 hours', async () => {
     const { svc, prisma, provider } = setup();
     prisma.payment.findFirst.mockResolvedValue(pending);
@@ -159,6 +170,16 @@ describe('InitializePaymentDto', () => {
 });
 
 describe('PaymentsService settle / verify / webhook', () => {
+  it("saves the provider's own time of payment, which a pre-order's date counts from", async () => {
+    const { svc, prisma, provider } = setup();
+    const paidAt = new Date('2026-12-21T23:58:00Z');
+    prisma.payment.findFirst.mockResolvedValue(pending);
+    prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+    provider.verify.mockResolvedValue({ status: 'success', amount: 30, currency: 'GHS', paidAt });
+    await svc.verify('u1', 'FM-1');
+    expect(prisma.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paidAt }) }));
+  });
+
   it('marks a matching successful payment paid and emits the event once', async () => {
     const { svc, prisma, provider, events } = setup();
     prisma.payment.findFirst.mockResolvedValue(pending);

@@ -106,7 +106,7 @@ export class PaymentsService {
     const order = dto.orderId
       ? await this.prisma.order.findUnique({
           where: { id: dto.orderId },
-          select: { status: true, preOrderId: true, createdAt: true, deliveryWindowStart: true },
+          select: { status: true, preOrderId: true, isPreOrder: true, createdAt: true, deliveryWindowStart: true },
         })
       : null;
     const cancelled = dto.orderId
@@ -118,11 +118,13 @@ export class PaymentsService {
         code: 'ORDER_CANCELLED',
       });
     }
-    // A pre-order's fee is due within 48 hours of accepting (and before its
-    // delivery window); after that the quote lapses (preorder-payment.ts).
-    if (order?.preOrderId && dto.purpose !== 'BALANCE' && preOrderPayBy(order).getTime() <= Date.now()) {
+    // A pre-order's fee is due within 48 hours of ordering or accepting (and
+    // before its delivery window); after that it lapses (preorder-payment.ts).
+    if ((order?.preOrderId || order?.isPreOrder) && dto.purpose !== 'BALANCE' && preOrderPayBy(order).getTime() <= Date.now()) {
       throw new ConflictException({
-        message: 'The time to pay this pre-order fee has passed, so the quote has lapsed. Send a new request if you still want it.',
+        message: order.isPreOrder
+          ? 'The time to pay this fee has passed. Place the pre-order again if you still want it.'
+          : 'The time to pay this pre-order fee has passed, so the quote has lapsed. Send a new request if you still want it.',
         code: 'PREORDER_LAPSED',
       });
     }
@@ -402,7 +404,7 @@ export class PaymentsService {
     // event, so a webhook and a manual verify can't double-trigger delivery.
     const flipped = await this.prisma.payment.updateMany({
       where: { id: payment.id, status: { not: 'SUCCESSFUL' } },
-      data: { status: 'SUCCESSFUL', paidAt: new Date(), providerRef: result.providerReference ?? payment.reference },
+      data: { status: 'SUCCESSFUL', paidAt: result.paidAt ?? new Date(), providerRef: result.providerReference ?? payment.reference },
     });
 
     const fresh = await this.prisma.payment.findUnique({ where: { id: payment.id } });

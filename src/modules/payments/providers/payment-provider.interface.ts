@@ -30,6 +30,8 @@ export interface VerifyResult {
   amount: number;
   currency: string;
   providerReference?: string;
+  /** When the customer paid, if the provider says. */
+  paidAt?: Date;
 }
 
 export interface WebhookEvent {

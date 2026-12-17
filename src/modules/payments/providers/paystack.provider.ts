@@ -84,11 +84,14 @@ export class PaystackProvider implements PaymentProvider {
     if (d.status === 'success') status = 'success';
     else if (['failed', 'abandoned', 'reversed'].includes(d.status)) status = 'failed';
 
+    const paidAt = new Date(d.paid_at ?? NaN);
+
     return {
       status,
       amount: fromMinor(Number(d.amount)),
       currency: String(d.currency),
       providerReference: d.id !== undefined ? String(d.id) : undefined,
+      ...(Number.isNaN(paidAt.getTime()) ? {} : { paidAt }),
     };
   }
 

@@ -66,4 +66,13 @@ describe('PaystackProvider', () => {
       providerReference: '99',
     });
   });
+
+  it('says when it was paid, if Paystack does', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: true, data: { status: 'success', amount: 2550, currency: 'GHS', id: 99, paid_at: '2026-12-21T23:58:00.000Z' } }),
+    } as Response);
+    expect((await make().verify('FM-1')).paidAt).toEqual(new Date('2026-12-21T23:58:00Z'));
+  });
 });
