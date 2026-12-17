@@ -2,32 +2,22 @@
 
 A plain-English explanation of the Fastermall backend: each component, how they connect, the data as ER diagrams in Chen notation, and an audit. Written for people who don't write code.
 
-- **`Fastermall_Backend_Explained.pptx`**: the 65-slide deck, in seven parts (big picture, components, how they connect, journeys, data, safety, audit and next steps). The speaker notes hold the technical details (file names, routes) for developers.
-- **`images/`**: every diagram as a PNG (for slides and chat) and an SVG (sharp at any size).
+- **`Fastermall_Backend_Explained.pptx`**: the 86-slide deck, in nine parts. The speaker notes hold the technical details (file names, routes) for developers.
+- **`images/`**: every diagram, in a folder named after the part of the deck that uses it. Each is a PNG (for slides and chat) and an SVG (sharp at any size).
 
-| Image | Shows |
-| --- | --- |
-| `01-restaurant-analogy` | The backend as a restaurant kitchen: apps, backend, database, outside services |
-| `02-who-uses-it` | The five roles and what each can do |
-| `03-architecture-map` | Apps, front-door checks, the 20 modules, and outside services |
-| `04-request-journey` | The 10 checkpoints every request passes |
-| `05-order-lifecycle` | An order from basket to doorstep, with expiry, cancellation and delivery windows |
-| `06-payment-flow` | How a Paystack payment is started, confirmed and checked |
-| `07-delivery-flow` | Delivery job steps, the handover code, who gets jobs, partner pay |
-| `08-laundry-flow` | The 13 laundry stages and multi-vendor rules |
-| `09-partner-onboarding` | How a new delivery partner applies and gets started |
-| `10-event-bus` | How modules tell each other news |
-| `11-data-map` | The 48 database tables in six groups |
-| `12-security-layers` | The layers of protection |
-| `13-audit-scorecard` | Audit grades for ten areas, after the fixes |
-| `14-deploy-flow` | How new code goes live |
-| `15-photo-uploads` | What happens to a photo an admin uploads (WebP, resizing, thumbnails) |
-| `16-component-map` | What each part of the backend gives the others |
-| `17-order-across` | One food order passing through every component |
-| `18-preorder-flow` | A pre-order, from choosing to paying on delivery |
-| `20-er-notation` | How to read Chen notation |
-| `21-er-overview` | The whole system as one ER diagram |
-| `22` to `31` (`-er-*`) | One ER diagram per area: people, products, choices, food, orders, custom requests, laundry, delivery, partner account, support |
+| Part of the deck | Folder in `images/` | What is in it |
+| --- | --- | --- |
+| 1 The big picture | `1-big-picture` | The kitchen picture, who uses it, the architecture, what happens on every tap |
+| 2 The components | none | These slides are text and shapes, with no pictures |
+| 3 How they connect | `3-how-they-connect` | The component map, the event bus, one order crossing every part |
+| 4 The data flow | `4-data-flow` | Data flow diagrams (Gane-Sarson): the key, level 0, level 1, and level 2 for ordering, delivery and laundry |
+| 5 The journeys | `5-journeys` | Order, pre-order, payment, delivery, laundry, new partner, photo upload |
+| 6 The business rules | `6-business-rules` | How a product is sold, the life of an order, worked money examples |
+| 7 The data | `7-er-diagrams` | ER diagrams in Chen notation: the key, everything in one (`02`), everything with attributes (`03`, for printing), then one for each area |
+| 8 Safety | `8-safety` | The layers of protection, how new code goes live |
+| 9 Audit and next steps | `9-audit` | The scorecard of 13 Nov 2026 |
+
+The business rules come from `BUSINESS_LOGIC.md`.
 
 The deck was last updated on 17 Dec 2026 at `1836a85`. The audit slides still describe 13 Nov 2026.
 
@@ -43,4 +33,4 @@ node source/er.js presentation prisma/schema.prisma
 node source/deck.js presentation <path-to-apply_theme.js>
 ```
 
-`er.js` stops with an error when a table in the schema is missing from the ER diagrams, so run it after adding a table.
+`er.js` stops with an error when a table or a link in the schema is missing from the ER diagrams, so run it after changing the schema.
