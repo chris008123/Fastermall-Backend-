@@ -14,6 +14,7 @@ import { PushService } from './push.service';
 import { RegisterDeviceDto } from './dto/register-device.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { afterCursor, toPage } from '../../shared/pagination/cursor';
+import type { PreOrderScheduledEvent } from '../orders/orders.service';
 import { resolvePreferences } from '../logistics/preferences.service';
 
 export interface NotificationUser {
@@ -270,6 +271,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     let placedAt: Date | undefined;
     if (payment.orderId) {
       const order = await this.prisma.order.findUnique({ where: { id: payment.orderId } });
+      // Its own message, with the delivery date, follows (onPreOrderScheduled).
+      if (order?.isPreOrder && order.status !== 'CANCELLED') return;
       customerId = order?.customerId;
       placedAt = order?.createdAt;
     } else if (payment.laundryOrderId) {
@@ -294,6 +297,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         { push: !justPlaced },
       );
     }
+  }
+
+  // A pre-order's fee is paid, which fixes its delivery date.
+  @OnEvent('preorder.scheduled')
+  async onPreOrderScheduled(event: PreOrderScheduledEvent) {
+    const order = await this.prisma.order.findUnique({ where: { id: event.orderId } });
+    if (!order) return;
+    await this.notifyCustomer(event.customerId, {
+      title: 'Pre-order confirmed',
+      body: `Your order arrives on ${event.window.label}. You pay GH₵ ${Number(order.amountDueOnDelivery).toFixed(2)} when it arrives.`,
+      type: 'PREORDER_CONFIRMED',
+      data: { orderId: event.orderId },
+      channelId: CHANNELS.orders,
+    });
   }
 
   // Emitted by Logistics whenever a delivery partner moves a delivery forward.

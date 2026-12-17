@@ -89,6 +89,32 @@ describe('payment confirmed', () => {
   });
 });
 
+describe('a pre-order fee is paid', () => {
+  const window = { slot: 'MORNING' as const, start: '2026-12-24T10:00:00.000Z', end: '2026-12-24T12:00:00.000Z', label: 'Thu 24 Dec, 10:00 AM – 12:00 PM' };
+
+  it('one message says when it arrives and what is left to pay', async () => {
+    const { svc, prisma, push } = setup();
+    prisma.order.findUnique.mockResolvedValue({ customerId: 'c1', isPreOrder: true, status: 'PENDING', createdAt: new Date(), amountDueOnDelivery: '400' });
+    await svc.onPaymentSuccessful({ orderId: 'o1' });
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+    await svc.onPreOrderScheduled({ orderId: 'o1', customerId: 'c1', window });
+    expect(push.sendToOwners).toHaveBeenCalledWith(
+      { userIds: ['c1'] },
+      expect.objectContaining({
+        title: 'Pre-order confirmed',
+        body: 'Your order arrives on Thu 24 Dec, 10:00 AM – 12:00 PM. You pay GH₵ 400.00 when it arrives.',
+      }),
+    );
+  });
+
+  it('a fee confirmed after the order was cancelled still gets the ordinary message', async () => {
+    const { svc, prisma } = setup();
+    prisma.order.findUnique.mockResolvedValue({ customerId: 'c1', isPreOrder: true, status: 'CANCELLED', createdAt: new Date() });
+    await svc.onPaymentSuccessful({ orderId: 'o1' });
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a claimed delivery', () => {
   it('removes every partner’s "New delivery available" alert for it', async () => {
     const { svc, prisma } = setup();
