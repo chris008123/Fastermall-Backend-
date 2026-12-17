@@ -36,6 +36,16 @@ describe('order status copy', () => {
     expect(orderStatusCopy('PENDING', '#AB12')).toBeNull();
   });
 
+  it("doesn't promise a refund of a fee that is kept", async () => {
+    const { svc, push } = setup();
+    await svc.onOrderStatusUpdated({ id: 'abcdef1234', customerId: 'c1', status: 'CANCELLED', feeForfeited: true } as any);
+    await svc.onOrderStatusUpdated({ id: 'abcdef1234', customerId: 'c1', status: 'CANCELLED', feeForfeited: false } as any);
+    expect(push.sendToOwners.mock.calls.map((c: any[]) => c[1].body)).toEqual([
+      "Order #ABCDEF12 was cancelled. The fee you paid is not refunded. If you paid for the items, we'll refund that.",
+      "Order #ABCDEF12 was cancelled. If you paid, we'll refund you.",
+    ]);
+  });
+
   it('is used for the stored notification and the push', async () => {
     const { svc, prisma, push } = setup();
     await svc.onOrderStatusUpdated({ id: 'abcdef1234', customerId: 'c1', status: 'DELIVERED', vendorName: 'Pizzaman' });

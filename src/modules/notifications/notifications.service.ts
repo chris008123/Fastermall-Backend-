@@ -57,7 +57,7 @@ type Copy = { title: string; body: string };
 // What the customer is told when an order changes status. Specific titles
 // read well on a lock screen; the vendor is named when the order has one.
 // PENDING is where every order starts ("Order placed" already covers it).
-export function orderStatusCopy(status: string, ref: string, vendor?: string | null): Copy | null {
+export function orderStatusCopy(status: string, ref: string, vendor?: string | null, feeKept = false): Copy | null {
   const who = vendor?.trim() || 'The shop';
   switch (status) {
     case 'CONFIRMED':
@@ -69,7 +69,13 @@ export function orderStatusCopy(status: string, ref: string, vendor?: string | n
     case 'DELIVERED':
       return { title: 'Order delivered', body: `Order ${ref} has been delivered. Enjoy!` };
     case 'CANCELLED':
-      return { title: 'Order cancelled', body: `Order ${ref} was cancelled. If you paid, we'll refund you.` };
+      return {
+        title: 'Order cancelled',
+        // The customer cancelled an order with a commitment fee: it is kept.
+        body: feeKept
+          ? `Order ${ref} was cancelled. The fee you paid is not refunded. If you paid for the items, we'll refund that.`
+          : `Order ${ref} was cancelled. If you paid, we'll refund you.`,
+      };
     case 'REFUNDED':
       return { title: 'Order refunded', body: `Order ${ref} has been refunded.` };
     default:
@@ -182,8 +188,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   @OnEvent('order.status.updated')
-  async onOrderStatusUpdated(order: { customerId: string; id: string; status: string; vendorName?: string | null }) {
-    const copy = orderStatusCopy(order.status, shortRef(order.id), order.vendorName);
+  async onOrderStatusUpdated(order: { customerId: string; id: string; status: string; vendorName?: string | null; feeForfeited?: boolean }) {
+    const copy = orderStatusCopy(order.status, shortRef(order.id), order.vendorName, order.feeForfeited);
     if (!copy) return;
     await this.notifyCustomer(order.customerId, {
       ...copy,
