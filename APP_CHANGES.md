@@ -1019,7 +1019,7 @@ Design: `docs/superpowers/specs/2026-12-16-variable-products-and-preorders-desig
 - `GET /orders/preorder-preview?productId=&quantity=`: `{ fee, dueOnDelivery, payWithinHours, windows: { MORNING, AFTERNOON } }`, each window `{ slot, start, end, label }`, for paying now.
 - `POST /orders/preorder` `{ productId, sizeId?, optionIds?, quantity, slot: "MORNING" | "AFTERNOON", addressId? or addressLabel, notes? }` with an `Idempotency-Key` returns the order. Then pay the fee with `POST /payments/initialize { orderId }`, and on delivery the price with `purpose: "BALANCE"`.
 - Errors: 400 `NOT_A_PREORDER`, `SIZE_REQUIRED`, `SIZE_NOT_FOUND`, `OPTION_REQUIRED`, `OPTION_NOT_AVAILABLE`, `ADDRESS_REQUIRED`; 409 `TOO_MANY_UNPAID_ORDERS`; 409 `PREORDER_LAPSED` when paying after 48 hours.
-- Orders add `isPreOrder` and `preOrderDateSetAt`. While that is `null` the delivery window is an estimate and can't be moved (409 `FEE_NOT_PAID`). Paying the fee sets the date.
+- Orders add `isPreOrder` and `preOrderDateSetAt`. While that is `null` the delivery window is the date for paying today, so it moves from one day to the next, and it can't be changed by the customer (409 `FEE_NOT_PAID`). Reload the order before showing the pay button. Paying the fee sets the date.
 - Notification type `PREORDER_CONFIRMED` with `orderId`.
 - `POST /preorders` answers 409 `CUSTOM_PREORDERS_OFF` once an admin switches custom requests off.
 
