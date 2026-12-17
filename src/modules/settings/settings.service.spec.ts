@@ -36,6 +36,7 @@ describe('SettingsService', () => {
       marketplaceWindowCapacity: 0,
       marketplaceClosedWeekdays: [],
       marketplaceClosedDates: [],
+      customPreOrdersEnabled: true,
     });
   });
 
