@@ -11,6 +11,7 @@ import { RolesGuard } from '../../shared/guards/roles.guard';
 import { Roles } from '../../shared/decorators/roles.decorator';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { OrderType, StaffRole } from '@prisma/client';
+import { CreateDirectPreOrderDto, PreOrderPreviewQueryDto } from './dto/create-direct-preorder.dto';
 import { MyOrdersQueryDto } from '../../shared/dto/my-orders-query.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -54,6 +55,26 @@ export class OrdersController {
   @Get('delivery-windows')
   checkoutWindows() {
     return this.ordersService.getCheckoutWindows();
+  }
+
+  // What pre-ordering a product costs now and on delivery, and when it would
+  // arrive if the fee is paid now. Declared before :id.
+  @UseGuards(CustomerGuard)
+  @Get('preorder-preview')
+  previewPreOrder(@Query() query: PreOrderPreviewQueryDto) {
+    return this.ordersService.previewPreOrder(query.productId, query.quantity);
+  }
+
+  // Pre-orders a product without a quote. Pay the fee next with
+  // POST /payments/initialize { orderId }: that fixes the delivery date.
+  @UseGuards(CustomerGuard)
+  @Post('preorder')
+  createPreOrder(
+    @CurrentUser() user: { userId: string },
+    @Body() dto: CreateDirectPreOrderDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.ordersService.createDirectPreOrder(user.userId, dto, parseIdempotencyKey(idempotencyKey));
   }
 
   // The order's delivery window and the windows it may be moved to.

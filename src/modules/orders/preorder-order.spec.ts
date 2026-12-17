@@ -129,14 +129,14 @@ describe('an unpaid pre-order lapses', () => {
     const { svc, prisma } = setup('2026-12-02T10:30:00Z');
     await svc.expireUnpaidOrders(new Date('2026-12-02T10:30:00Z'));
     expect(prisma.order.findMany.mock.calls[0][0].where).toMatchObject({ preOrderId: null });
-    expect(prisma.order.findMany.mock.calls[1][0].where).toMatchObject({ preOrderId: { not: null } });
+    expect(prisma.order.findMany.mock.calls[1][0].where.AND[1]).toEqual({ OR: [{ preOrderId: { not: null } }, { isPreOrder: true }] });
   });
 
   it('after 48 hours (or the window start), plus a short grace: the order is cancelled, no stock returned, the request EXPIRED', async () => {
     const { svc, prisma, tx, events } = setup('2026-12-02T10:30:00Z');
     (tx as any).order.updateMany = jest.fn().mockResolvedValue({ count: 1 });
     (tx as any).delivery = { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() };
-    (tx as any).product = { update: jest.fn() };
+    (tx as any).product = { updateMany: jest.fn() };
     const now = new Date('2026-12-04T12:00:00Z');
     prisma.order.findMany
       .mockResolvedValueOnce([])
@@ -150,7 +150,7 @@ describe('an unpaid pre-order lapses', () => {
       { createdAt: { lt: new Date('2026-12-02T11:30:00Z') } },
       { deliveryWindowStart: { lt: new Date('2026-12-04T11:30:00Z') } },
     ]);
-    expect((tx as any).product.update).not.toHaveBeenCalled();
+    expect((tx as any).product.updateMany).not.toHaveBeenCalled();
     expect(prisma.preOrderRequest.updateMany).toHaveBeenCalledWith({ where: { id: 'pre1', status: 'ACCEPTED' }, data: { status: 'EXPIRED' } });
     expect(events.emit).toHaveBeenCalledWith('preorder.status.updated', { requestId: 'pre1', customerId: 'u1', status: 'EXPIRED' });
   });

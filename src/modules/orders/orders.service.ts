@@ -14,7 +14,8 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
 import { DeliveryStatus, MassClass, OrderStatus, OrderType, Prisma } from '@prisma/client';
-import { commitmentFee } from './commitment';
+import { commitmentFee, commitmentSettings } from './commitment';
+import { preOrderWindow } from './preorder-window';
 import { assertBalancePaid } from './balance-gate';
 import { PREORDER_DELIVERY_WITHIN_MS, PREORDER_PAY_GRACE_MS, PREORDER_PAY_WITHIN_MS } from '../preorders/preorder-payment';
 import { PrismaService } from '../../database/prisma.service';
@@ -22,6 +23,7 @@ import { MarketplaceService } from '../marketplace/marketplace.service';
 import { resolveChoices } from '../marketplace/product-attributes.service';
 import { FoodService } from '../food/food.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateDirectPreOrderDto } from './dto/create-direct-preorder.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { checkOrderStatusChange } from './order-status-rules';
 import * as bcrypt from 'bcrypt';
@@ -50,6 +52,13 @@ import {
   presentWindow,
   windowStartingAt,
 } from '../../shared/utils/delivery-windows';
+
+/** 'preorder.scheduled': a pre-order's fee is paid and its date is fixed. */
+export interface PreOrderScheduledEvent {
+  orderId: string;
+  customerId: string;
+  window: ReturnType<typeof presentWindow>;
+}
 
 type ProductToOrder = Parameters<typeof resolveChoices>[0] & { sizes?: { id: string; label: string; stock: number }[] };
 
@@ -304,7 +313,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.sweepTimer = setInterval(() => {
-      this.expireUnpaidOrders().catch((e) =>
+      this.runScheduledJobs().catch((e) =>
         this.logger.error(`Unpaid-order sweep failed: ${(e as Error).message}`),
       );
     }, EXPIRY_SWEEP_MS);
@@ -313,7 +322,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   /** Also run at startup and by an outside scheduler (see JobsService). */
   @OnEvent(JOBS_RUN_EVENT)
-  runScheduledJobs() {
+  async runScheduledJobs() {
+    await this.dateMissedPreOrders();
     return this.expireUnpaidOrders();
   }
 
@@ -374,13 +384,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   ) {
     // A retry of a request we already handled gets the original order back,
     // so a timeout followed by a retry never creates a second order.
-    if (idempotencyKey) {
-      const existing = await this.prisma.order.findUnique({
-        where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
-        select: { id: true },
-      });
-      if (existing) return this.findOne(existing.id, customerId);
-    }
+    const first = await this.orderWithKey(customerId, idempotencyKey);
+    if (first) return first;
 
     // Maintenance mode (admin setting) stops new orders; retries above still
     // get their original order back.
@@ -873,6 +878,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         deliveryWindowStart: true,
         originalWindowStart: true,
         rescheduleCount: true,
+        isPreOrder: true,
+        preOrderDateSetAt: true,
         delivery: { select: { status: true, claimedByStaffId: true } },
       },
     });
@@ -891,12 +898,16 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   // Why the delivery can't be moved right now, or null if it can.
   private rescheduleBlocker(
-    order: { status: OrderStatus; delivery: { status: DeliveryStatus } | null },
+    order: { status: OrderStatus; isPreOrder: boolean; preOrderDateSetAt: Date | null; delivery: { status: DeliveryStatus } | null },
     current: DeliveryWindow,
     now: Date,
   ): { code: string; message: string } | null {
     if (!RESCHEDULABLE_ORDER_STATUSES.includes(order.status)) {
       return { code: 'ORDER_NOT_RESCHEDULABLE', message: `This order is ${order.status.toLowerCase().replace(/_/g, ' ')} and can no longer be rescheduled` };
+    }
+    // Paying the fee fixes the date, so until then there is nothing to move.
+    if (order.isPreOrder && !order.preOrderDateSetAt) {
+      return { code: 'FEE_NOT_PAID', message: 'Pay the fee first. That sets your delivery date, and then you can change it.' };
     }
     if (order.delivery && !RESCHEDULABLE_DELIVERY_STATUSES.includes(order.delivery.status)) {
       return { code: 'ALREADY_ON_THE_WAY', message: 'Your order has been picked up and can no longer be rescheduled' };
@@ -1221,6 +1232,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         status: OrderStatus.PENDING,
         // Pre-order orders lapse on their own clock (below).
         preOrderId: null,
+        isPreOrder: false,
         OR: [
           {
             createdAt: { lt: idleCutoff },
@@ -1260,7 +1272,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Accepted pre-orders whose fee was not paid in time (48 hours after
+   * Pre-orders whose fee was not paid in time (48 hours after ordering or
    * accepting, or by the window's start if sooner, plus a short grace for a
    * payment still going through): the order is cancelled and the quote lapses.
    */
@@ -1269,7 +1281,6 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     const stale = await this.prisma.order.findMany({
       where: {
         status: OrderStatus.PENDING,
-        preOrderId: { not: null },
         OR: [{ payment: { is: null } }, { payment: { is: { status: { not: 'SUCCESSFUL' } } } }],
         AND: [
           {
@@ -1278,6 +1289,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
               { deliveryWindowStart: { lt: new Date(graceNow) } },
             ],
           },
+          { OR: [{ preOrderId: { not: null } }, { isPreOrder: true }] },
         ],
       },
       include: { items: true, preOrder: { select: { id: true, customerId: true } } },
@@ -1306,6 +1318,168 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ───────── Pre-orders (see preorders/preorder-payment.ts) ─────────
+
+  /** What pre-ordering costs now and on delivery, and when it would arrive if paid now. */
+  async previewPreOrder(productId: string, quantity: number) {
+    const product = await this.preOrderProduct(productId);
+    const { fee, dueOnDelivery } = await this.preOrderAmounts(product, quantity);
+    const { rules } = await this.windowRules();
+    const now = this.now();
+    return {
+      fee,
+      dueOnDelivery,
+      payWithinHours: PREORDER_PAY_WITHIN_MS / 3_600_000,
+      windows: {
+        MORNING: presentWindow(preOrderWindow(now, 'MORNING', rules, now)),
+        AFTERNOON: presentWindow(preOrderWindow(now, 'AFTERNOON', rules, now)),
+      },
+    };
+  }
+
+  /**
+   * A pre-order product ordered without a quote (decided 16 Dec 2026): the
+   * commitment fee now, whatever the marketplace switch says, and the price
+   * on delivery. Nothing is taken from stock. The window saved here is an
+   * estimate: paying the fee sets the real one (setPreOrderDate). It may go
+   * over the window limit, because the date is a promise.
+   */
+  async createDirectPreOrder(customerId: string, dto: CreateDirectPreOrderDto, idempotencyKey?: string) {
+    const first = await this.orderWithKey(customerId, idempotencyKey);
+    if (first) return first;
+
+    await this.settings?.assertOrderingOpen();
+    await this.assertUnpaidOrderRoom(customerId);
+
+    const product = await this.preOrderProduct(dto.productId);
+    const choices = choicesOf(product, dto.optionIds);
+    const size = pickSize(product, dto.sizeId);
+
+    const savedAddress = dto.addressId ? await this.addresses.getOwned(customerId, dto.addressId) : null;
+    const addressLabel = savedAddress ? formatAddressLabel(savedAddress) : dto.addressLabel?.trim();
+    if (!addressLabel) {
+      throw new BadRequestException({ message: 'Choose where to deliver it', code: 'ADDRESS_REQUIRED' });
+    }
+
+    const { fee, dueOnDelivery } = await this.preOrderAmounts(product, dto.quantity);
+    const now = this.now();
+    const window = preOrderWindow(now, dto.slot, (await this.windowRules()).rules, now);
+
+    let order: { id: string };
+    try {
+      order = await this.prisma.order.create({
+        data: {
+          customerId,
+          idempotencyKey,
+          type: OrderType.MARKETPLACE,
+          isPreOrder: true,
+          totalAmount: Math.round(dueOnDelivery * 100 + fee * 100) / 100,
+          deliveryFee: fee,
+          amountDueOnDelivery: dueOnDelivery,
+          vendorName: product.vendor?.name,
+          addressLabel,
+          notes: dto.notes,
+          items: {
+            create: [
+              {
+                productId: product.id,
+                ...(size ? { sizeId: size.id, sizeLabel: size.label } : {}),
+                quantity: dto.quantity,
+                unitPrice: Number(product.price),
+                ...choices,
+              },
+            ],
+          },
+          deliveryWindowStart: window.start,
+          deliveryWindowEnd: window.end,
+          originalWindowStart: window.start,
+        },
+      });
+    } catch (error) {
+      // Two retries with the same key arrived together: the other one won.
+      const other = isUniqueViolation(error) ? await this.orderWithKey(customerId, idempotencyKey) : null;
+      if (other) return other;
+      throw error;
+    }
+    return this.announcePreOrder(order.id, savedAddress);
+  }
+
+  /** The order an earlier request with this key made, if any. */
+  private async orderWithKey(customerId: string, idempotencyKey?: string) {
+    if (!idempotencyKey) return null;
+    const existing = await this.prisma.order.findUnique({
+      where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
+      select: { id: true },
+    });
+    return existing ? this.findOne(existing.id, customerId) : null;
+  }
+
+  private async preOrderProduct(productId: string) {
+    const [product] = await this.marketplace.getProductsByIds([productId]);
+    if (!product) throw new NotFoundException('Product not found');
+    if (!product.allowsPreOrder) {
+      throw new BadRequestException({ message: `${product.name} is in stock. Add it to your cart instead.`, code: 'NOT_A_PREORDER' });
+    }
+    return product;
+  }
+
+  private async preOrderAmounts(product: { price: unknown; massClass: MassClass }, quantity: number) {
+    const settings = commitmentSettings(this.settings ? await this.settings.getAll() : null);
+    return {
+      fee: commitmentFee([product.massClass], settings).fee,
+      dueOnDelivery: Math.round(Number(product.price) * 100 * quantity) / 100,
+    };
+  }
+
+  /**
+   * The fee of a pre-order is paid: its delivery date is now fixed, 3 days
+   * after the day it was paid, at the time of day the customer chose. Only
+   * the first caller sets it, so there is one date and one notification.
+   */
+  @OnEvent('payment.successful')
+  async setPreOrderDate(payment: { orderId?: string | null; paidAt?: Date | null }) {
+    if (!payment.orderId) return;
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: payment.orderId,
+        isPreOrder: true,
+        preOrderDateSetAt: null,
+        status: { notIn: [OrderStatus.CANCELLED, OrderStatus.REFUNDED] },
+      },
+      select: { id: true, customerId: true, deliveryWindowStart: true },
+    });
+    if (!order) return;
+
+    const now = this.now();
+    const slot = (order.deliveryWindowStart && windowStartingAt(order.deliveryWindowStart)?.slot) || 'MORNING';
+    const window = preOrderWindow(payment.paidAt ?? now, slot, (await this.windowRules()).rules, now);
+    const set = await this.prisma.order.updateMany({
+      where: { id: order.id, preOrderDateSetAt: null },
+      data: {
+        deliveryWindowStart: window.start,
+        deliveryWindowEnd: window.end,
+        originalWindowStart: window.start,
+        preOrderDateSetAt: now,
+      },
+    });
+    if (set.count !== 1) return;
+    const event: PreOrderScheduledEvent = { orderId: order.id, customerId: order.customerId, window: presentWindow(window) };
+    this.events.emit('preorder.scheduled', event);
+  }
+
+  // Paid pre-orders whose date was never set (the server stopped just then).
+  private async dateMissedPreOrders() {
+    const missed = await this.prisma.order.findMany({
+      where: {
+        isPreOrder: true,
+        preOrderDateSetAt: null,
+        status: { notIn: [OrderStatus.CANCELLED, OrderStatus.REFUNDED] },
+        payment: { is: { status: 'SUCCESSFUL' } },
+      },
+      select: { id: true, payment: { select: { paidAt: true } } },
+      take: 200,
+    });
+    for (const { id, payment } of missed) await this.setPreOrderDate({ orderId: id, paidAt: payment?.paidAt });
+  }
 
   /** The windows a pre-order can be delivered in: bookable now, starting within 3 days. */
   async getPreOrderWindows() {
@@ -1379,9 +1553,15 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       });
     });
 
-    await this.createDeliveryRow(order.id, savedAddress);
+    return this.announcePreOrder(order.id, savedAddress);
+  }
+
+  // Gives a new pre-order its delivery row and announces it, which also makes
+  // the payment row for its fee.
+  private async announcePreOrder(orderId: string, savedAddress: { lat?: number | null; lng?: number | null } | null) {
+    await this.createDeliveryRow(orderId, savedAddress);
     const full = await this.prisma.order.findUnique({
-      where: { id: order.id },
+      where: { id: orderId },
       include: { items: { include: { product: true, menuItem: true } }, payment: true, delivery: { select: SAFE_DELIVERY_SELECT } },
     });
     this.events.emit('order.created', full);

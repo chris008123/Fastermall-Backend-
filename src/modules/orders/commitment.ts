@@ -29,6 +29,16 @@ export function heaviestClass(classes: (MassClass | null | undefined)[]): MassCl
   );
 }
 
+/** The fee settings, with the defaults when none can be read. */
+export function commitmentSettings(s?: Partial<CommitmentSettings> | null): CommitmentSettings {
+  return {
+    commitmentFeeNormal: s?.commitmentFeeNormal ?? 15,
+    commitmentFeeMedium: s?.commitmentFeeMedium ?? 30,
+    commitmentFeeHeavy: s?.commitmentFeeHeavy ?? 50,
+    commitmentDiscountPercent: s?.commitmentDiscountPercent ?? 0,
+  };
+}
+
 /** One class's fee after the discount, in GHS (2 decimals). */
 export function feeForClass(massClass: MassClass, s: CommitmentSettings): number {
   const base = {

@@ -15,7 +15,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../shared/storage/storage.service';
 import { IMAGE_TYPES, sniffImageType, UploadedImage } from '../marketplace/product-images.service';
 import { JOBS_RUN_EVENT } from '../jobs/jobs.service';
-import { feeForClass } from '../orders/commitment';
+import { commitmentSettings, feeForClass } from '../orders/commitment';
 import { OrdersService, withDeliveryWindow } from '../orders/orders.service';
 import { SettingsService } from '../settings/settings.service';
 import { preOrderPayBy } from './preorder-payment';
@@ -411,13 +411,7 @@ export class PreOrdersService {
 
   /** The commitment fee for a weight class (marketplace table less the seasonal discount). */
   private async feeFor(massClass: MassClass) {
-    const s = this.settings ? await this.settings.getAll() : null;
-    return feeForClass(massClass, {
-      commitmentFeeNormal: s?.commitmentFeeNormal ?? 15,
-      commitmentFeeMedium: s?.commitmentFeeMedium ?? 30,
-      commitmentFeeHeavy: s?.commitmentFeeHeavy ?? 50,
-      commitmentDiscountPercent: s?.commitmentDiscountPercent ?? 0,
-    });
+    return feeForClass(massClass, commitmentSettings(this.settings ? await this.settings.getAll() : null));
   }
 
   /**
