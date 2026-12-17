@@ -131,11 +131,11 @@ function save(name, w, h, body) {
 {
   const W = 1600, H = 700; let b = '';
   const people = [
-    ['Customer', 'tealMid', 'tealPale', 'Customer app', ['Shops the marketplace', 'Orders food with add-ons', 'Books laundry pickups', 'Pays by MoMo or card', 'Requests custom pre-orders', 'Raises support tickets']],
-    ['Delivery partner', 'orange', 'orangeLight', 'Delivery app', ['Applies to join', 'Claims delivery jobs', 'Moves a job step by step', 'Checks the 6-digit code', 'Earns per delivery', 'Cashes out the wallet']],
-    ['Vendor', 'green', 'greenLight', 'Admin / partner tools', ['Owns a food stall', 'Edits its own menu', 'Adds options and extras', '(e.g. "extra egg +GH₵2")']],
-    ['Laundry staff', 'purple', 'purpleLight', 'Staff tools', ['Belongs to one laundry', 'Sees only its orders', 'Moves clothes through', '13 cleaning stages']],
-    ['Admin', 'red', 'redLight', 'Admin console', ['Sees everything', 'Approves partners', 'Sets fees and settings', 'Refunds payments', 'Sends announcements', 'Every change is logged']],
+    ['Customer', 'tealMid', 'tealPale', 'Customer app', ['Shops the marketplace', 'Orders food with add-ons', 'Books laundry pickups', 'Pays by MoMo or card', 'Pre-orders some items', 'Rates riders, asks for help']],
+    ['Delivery partner', 'orange', 'orangeLight', 'Delivery app', ['Applies to join', 'Claims food deliveries', 'Moves a job step by step', 'Checks the 6-digit code', 'Earns per delivery', 'Cashes out the wallet']],
+    ['Vendor', 'green', 'greenLight', 'Admin / partner tools', ['Owns a food stall', 'Edits its own menu', 'Adds options and extras', '(e.g. "extra egg +GH₵2")', 'Uploads food photos']],
+    ['Laundry staff', 'purple', 'purpleLight', 'Staff tools', ['Belongs to one laundry', 'Sees only its orders', 'Updates the 13 stages', 'Evening run sheets']],
+    ['Admin', 'red', 'redLight', 'Admin console', ['Runs shop deliveries', 'Approves partners', 'Sets fees and settings', 'Refunds payments', 'Sends announcements', 'Every change is logged']],
   ];
   const w = 290, gap = 22, x0 = (W - (5 * w + 4 * gap)) / 2;
   people.forEach(([name, col, light, app, list], i) => {
@@ -169,14 +169,14 @@ function save(name, w, h, body) {
   b += arrow(497, 370, 545, 370, { color: 'red' });
 
   b += box(550, 30, 700, 760, { fill: 'tealPale', stroke: 'teal', sw: 3 });
-  b += txt(900, 66, 'THE BACKEND – 18 DEPARTMENTS (MODULES)', { size: 22, bold: true, color: 'teal' });
+  b += txt(900, 66, 'THE BACKEND – 20 DEPARTMENTS (MODULES)', { size: 22, bold: true, color: 'teal' });
   const groups = [
-    ['Accounts', 'tealMid', ['identity', 'staff', 'partner-applications', 'addresses']],
+    ['Accounts', 'tealMid', ['identity', 'staff', 'partner applications', 'addresses']],
     ['Shopping', 'green', ['marketplace', 'food', 'orders', 'preorders']],
     ['Services', 'purple', ['laundry', 'logistics (delivery)']],
     ['Money', 'orange', ['payments', 'wallet & payouts*']],
-    ['Talking', 'amber', ['notifications', 'support', 'promotions', 'faq']],
-    ['Running it', 'red', ['admin', 'settings', 'app-config']],
+    ['Talking', 'amber', ['notifications', 'support', 'promotions', 'faq & legal*']],
+    ['Running it', 'red', ['admin', 'settings', 'app-config', 'jobs (clean-ups)']],
   ];
   groups.forEach(([g, col, mods], i) => {
     const gx = 575 + (i % 2) * 340, gy = 95 + Math.floor(i / 2) * 225, gw = 320, gh = 205;
@@ -188,10 +188,10 @@ function save(name, w, h, body) {
       b += txt(mx + 70, my + 28, wrap(m, 14), { size: 15.5, bold: true, color: 'ink', valign: 'middle', lh: 18 });
     });
   });
-  b += txt(900, 772, '* part of logistics.   All departments share one “event bus” to tell each other news.', { size: 15, color: 'grey', italic: true });
+  b += txt(900, 772, '* wallet is part of logistics; faq and legal are two modules. All share one “event bus”.', { size: 15, color: 'grey', italic: true });
 
   const ext = [
-    ['Database', 'Supabase Postgres – 42 tables', 'orange', 'orangeLight'],
+    ['Database', 'Supabase Postgres – 48 tables', 'orange', 'orangeLight'],
     ['File storage', 'Supabase – photos & documents', 'orange', 'orangeLight'],
     ['Paystack', 'Mobile Money & card payments', 'purple', 'purpleLight'],
     ['Email (SMTP)', 'codes & approval emails', 'purple', 'purpleLight'],
@@ -248,7 +248,7 @@ function save(name, w, h, body) {
     ['Pay', 'MoMo or card through Paystack', 'orange'],
     ['Confirmed', 'Payment proven; delivery job opens', 'green'],
     ['Preparing', 'Shop or kitchen gets it ready', 'green'],
-    ['On the way', 'A partner carries it', 'purple'],
+    ['On the way', 'A rider or an admin carries it', 'purple'],
     ['Delivered', 'Customer gives the 6-digit code', 'green'],
   ];
   const bw = 196, gap = 28, y = 180, bh = 175;
@@ -264,10 +264,10 @@ function save(name, w, h, body) {
   // side paths
   const payX = 30 + 2 * (bw + gap) + bw / 2, confX = 30 + 3 * (bw + gap) + bw / 2;
   b += arrow(payX, y + bh + 3, 300, 468, { color: 'red', dash: true });
-  b += box(40, 475, 490, 150, { fill: 'redLight', stroke: 'red', title: 'Never paid?', sub: 'After 30 minutes (24 h if payment was started) the order is cancelled automatically and the stock goes back on the shelf.', titleSize: 21, subSize: 16.5 });
+  b += box(40, 475, 490, 150, { fill: 'redLight', stroke: 'red', title: 'Never paid?', sub: 'Cancelled after 30 minutes, or 2 hours if a payment was started (48 hours for a pre-order). The stock goes back on the shelf.', titleSize: 21, subSize: 16.5 });
   b += arrow(confX, y + bh + 3, confX, 468, { color: 'amber', dash: true });
-  b += box(555, 475, 490, 150, { fill: 'amberLight', stroke: 'amber', title: 'Customer cancels?', sub: 'Allowed before preparing starts. Stock returns and a paid order is refunded automatically; if that fails, every admin is alerted.', titleSize: 21, subSize: 16.5 });
-  b += box(1070, 475, 490, 150, { fill: 'tealPale', stroke: 'tealMid', title: 'Good to know: delivery windows', sub: 'Marketplace orders get a slot: before 9:00 → same morning, 9:00–14:59 → afternoon, later → next morning. Can be moved twice.', titleSize: 21, subSize: 16 });
+  b += box(555, 475, 490, 150, { fill: 'amberLight', stroke: 'amber', title: 'Customer cancels?', sub: 'Allowed before preparing starts. Stock returns and the money is refunded. A commitment fee is kept. A failed refund alerts every admin.', titleSize: 21, subSize: 16.5 });
+  b += box(1070, 475, 490, 150, { fill: 'tealPale', stroke: 'tealMid', title: 'Good to know: delivery windows', sub: 'Marketplace customers pick a slot, 10–12 or 4–6, from the next six open ones, and can move it to one of the two after it.', titleSize: 21, subSize: 16 });
   b += txt(800, 680, 'Retrying a slow request is safe: an “idempotency key” stops the same order being created twice.', { size: 19, color: 'grey', italic: true });
   b += txt(800, 720, 'Every step sends the customer a notification (in-app list + phone push).', { size: 19, color: 'grey', italic: true });
   save('05-order-lifecycle', W, H, b);
@@ -334,7 +334,7 @@ function save(name, w, h, body) {
 
   b += box(830, 345, 740, 205, { fill: 'orangeLight', stroke: 'orange' });
   b += txt(1200, 380, 'WHO GETS THE JOB', { size: 22, bold: true, color: 'orange' });
-  b += txt(1200, 470, ['Up to 2 km: a walking partner can take it.', 'Further: a motorcycle partner.', 'Partners must be online (and verified, if turned on).', 'Food partners carry at most 3 jobs at once.'], { size: 18.5, lh: 28, valign: 'middle' });
+  b += txt(1200, 470, ['Food: delivery partners who are online.', 'Marketplace and laundry: admins.', 'Nobody sees a job until its order is paid.', 'A partner carries at most 3 food jobs at once.'], { size: 18.5, lh: 28, valign: 'middle' });
 
   // money strip
   const m = [['Delivered', 'green'], ['Earning added to wallet', 'green'], ['Partner asks to cash out', 'orange'], ['Admin pays & marks PAID', 'red']];
@@ -343,7 +343,7 @@ function save(name, w, h, body) {
     b += box(x, 610, 320, 90, { fill: 'white', stroke: col, sw: 2.5, title: t, titleSize: 20 });
     if (i < 3) b += arrow(x + 322, 655, x + 376, 655, { color: 'grey' });
   });
-  b += txt(800, 750, 'THE MONEY SIDE: partners are paid a fixed amount per delivery (set by admins)', { size: 19, color: 'grey', italic: true });
+  b += txt(800, 750, 'THE MONEY SIDE: a fixed amount per delivery, plus what the partner paid the restaurant. Above GH₵ 200, a second admin approves.', { size: 19, color: 'grey', italic: true });
   save('07-delivery-flow', W, H, b);
 }
 
@@ -366,7 +366,7 @@ function save(name, w, h, body) {
   b += arrow(lx, 213, lx - 80, 325, { color: 'grey', path: `M${lx},213 C${lx},280 ${130 + bw / 2},260 ${150 + bw / 2},325` });
   b += box(40, 490, 490, 190, { fill: 'purpleLight', stroke: 'purple', title: 'Many laundries, one app', sub: 'Customers choose an approved, open laundry (best rated first) and order from its price list. They can rate it after a completed order.', titleSize: 21, subSize: 17 });
   b += box(555, 490, 490, 190, { fill: 'tealPale', stroke: 'tealMid', title: 'Staff only see their own', sub: 'Laundry staff are tied to one laundry. They can only view and move orders belonging to it.', titleSize: 21, subSize: 17 });
-  b += box(1070, 490, 490, 190, { fill: 'orangeLight', stroke: 'orange', title: 'Customer kept informed', sub: 'Each stage change sends a notification. Pickup and return trips run through the same delivery system.', titleSize: 21, subSize: 17 });
+  b += box(1070, 490, 490, 190, { fill: 'orangeLight', stroke: 'orange', title: 'Customer kept informed', sub: 'Each stage sends a notification. Admins collect and return clothes between 5 and 8 PM.', titleSize: 21, subSize: 17 });
   save('08-laundry-flow', W, H, b);
 }
 
@@ -377,7 +377,7 @@ function save(name, w, h, body) {
     ['Apply', 'Fills in name, phone, ID details and walking/motorcycle in the Delivery app', 'tealMid'],
     ['Admin reviews', 'Approves or rejects with a reason', 'red'],
     ['Account made', 'A delivery-partner login is created automatically', 'green'],
-    ['Email with code', 'A one-time setup code, valid for a few days', 'orange'],
+    ['Email with code', 'A one-time setup code, valid for 7 days', 'orange'],
     ['Sets password', 'Partner chooses their own password with the code', 'purple'],
     [['Uploads', 'documents'], 'ID, licence, photo – checked by admin', 'purple'],
     ['Goes online', 'Starts claiming jobs', 'green'],
@@ -400,7 +400,7 @@ function save(name, w, h, body) {
   const W = 1600, H = 760; let b = '';
   b += `<rect x="40" y="330" width="1520" height="90" rx="45" fill="${c('teal')}"/>`;
   b += txt(800, 375, 'EVENT BUS – the kitchen’s announcement board', { size: 26, bold: true, color: 'white' });
-  const pubs = [['Orders', '“order created”, “status changed”'], ['Payments', '“payment successful”, “refunded”'], ['Delivery', '“job created”, “status changed”'], ['Laundry', '“laundry created”, “stage changed”'], ['Pre-orders & support', '“quote sent”, “reply posted”']];
+  const pubs = [['Orders', '“order created”, “status changed”'], ['Payments', '“payment successful”, “refunded”'], ['Delivery', '“job created”, “status changed”'], ['Laundry', '“laundry created”, “stage changed”'], ['Pre-orders & support', '“date fixed”, “reply posted”']];
   pubs.forEach(([t, s], i) => {
     const x = 40 + i * 310;
     b += box(x, 70, 290, 150, { fill: 'tealPale', stroke: 'tealMid', title: t, sub: s, titleSize: 21, subSize: 16.5 });
@@ -419,22 +419,22 @@ function save(name, w, h, body) {
 
 // ── 11 Data map ──────────────────────────────────────────────────────
 {
-  const W = 1600, H = 800; let b = '';
+  const W = 1600, H = 820; let b = '';
   const groups = [
-    ['People & logins', 'tealMid', 'tealPale', ['User (customers)', 'StaffUser', 'StaffSession', 'PartnerApplication', 'DeliveryPartnerProfile', 'PartnerDocument', 'Address', 'Device (phones)']],
-    ['Catalog', 'green', 'greenLight', ['Category', 'Product', 'ProductImage', 'ProductVariant', 'ProductReview', 'FoodCategory', 'FoodVendor', 'MenuItem', 'MenuItemOptionGroup', 'MenuItemOption']],
-    ['Orders', 'orange', 'orangeLight', ['Order', 'OrderItem', 'PreOrderRequest', 'PreOrderImage', 'IdempotencyKey']],
-    ['Laundry', 'purple', 'purpleLight', ['LaundryVendor', 'LaundryVendorReview', 'LaundryCatalogItem', 'LaundryOrder', 'LaundryItem']],
-    ['Delivery & money', 'red', 'redLight', ['Delivery', 'DeliveryStatusEvent', 'Payment', 'DriverEarning', 'PayoutRequest', 'PartnerPayout']],
-    ['Talking & running', 'amber', 'amberLight', ['Notification', 'SupportTicket', 'SupportTicketReply', 'Promotion', 'Faq', 'PlatformSetting', 'AdminAuditLog', 'MarketplaceVendor']],
+    ['People & logins', 'tealMid', 'tealPale', ['User (customers)', 'StaffUser', 'StaffSession', 'PartnerApplication', 'DeliveryPartnerProfile', 'PartnerDocument', 'Address', 'Device (phones)', 'IdempotencyKey']],
+    ['Catalog', 'green', 'greenLight', ['Category', 'Product', 'ProductImage', 'ProductVariant (old)', 'ProductSize', 'ProductAttribute', 'ProductAttributeOption', 'ProductReview', 'MarketplaceVendor', 'FoodCategory', 'FoodVendor', 'MenuItem', 'MenuItemOptionGroup', 'MenuItemOption']],
+    ['Orders & payment', 'orange', 'orangeLight', ['Order', 'OrderItem', 'Payment', 'PreOrderRequest', 'PreOrderImage']],
+    ['Laundry', 'purple', 'purpleLight', ['LaundryVendor', 'LaundryVendorReview', 'LaundryCatalogItem', 'LaundryOrder', 'LaundryItem', 'LaundryVendorPayout']],
+    ['Delivery & rider pay', 'red', 'redLight', ['Delivery', 'DeliveryStatusEvent', 'RiderRating', 'DriverEarning', 'PayoutRequest', 'PartnerPayout']],
+    ['Talking & running', 'amber', 'amberLight', ['Notification', 'SupportTicket', 'SupportTicketReply', 'Promotion', 'Faq', 'LegalPage', 'PlatformSetting', 'AdminAuditLog']],
   ];
   const bw = 490, gap = 30;
   groups.forEach(([t, col, light, list], i) => {
-    const x = 35 + (i % 3) * (bw + gap), y = 30 + Math.floor(i / 3) * 385, h = 360;
+    const x = 35 + (i % 3) * (bw + gap), y = 24 + Math.floor(i / 3) * 478, h = i < 3 ? 462 : 300;
     b += box(x, y, bw, h, { fill: light, stroke: col });
     b += txt(x + bw / 2, y + 34, t.toUpperCase() + '  (' + list.length + ')', { size: 21, bold: true, color: col });
     list.forEach((m, j) => {
-      const mx = x + 18 + (j % 2) * 236, my = y + 68 + Math.floor(j / 2) * 56;
+      const mx = x + 18 + (j % 2) * 236, my = y + 64 + Math.floor(j / 2) * 55;
       b += `<rect x="${mx}" y="${my}" width="226" height="44" rx="8" fill="#FFFFFF" stroke="${c(col)}" stroke-width="1.5"/>`;
       b += txt(mx + 113, my + 22, m, { size: 16, color: 'ink' });
     });
@@ -506,7 +506,7 @@ function save(name, w, h, body) {
   const W = 1600, H = 560; let b = '';
   const st = [
     ['Write code', 'on a laptop, with tests', 'tealMid'],
-    ['Run tests', 'npm test – 708 checks', 'green'],
+    ['Run tests', 'npm test – 1,212 checks', 'green'],
     ['Push to GitHub', 'main branch', 'tealMid'],
     ['Render builds', 'npm ci && npm run build', 'purple'],
     ['Update database', 'prisma migrate deploy', 'orange'],
@@ -520,7 +520,7 @@ function save(name, w, h, body) {
     b += badge(x + bw / 2, y - 2, i + 1, { fill: col, r: 20, size: 19 });
     if (i < st.length - 1) b += arrow(x + bw + 2, y + bh / 2, x + bw + gap - 2, y + bh / 2, { color: 'grey' });
   });
-  b += box(30, 320, 760, 190, { fill: 'orangeLight', stroke: 'orange', title: 'Back up first', sub: 'Take a Supabase backup before every release. All migrations in this release only add things, but a backup makes any mistake reversible.', titleSize: 21, subSize: 17 });
+  b += box(30, 320, 760, 190, { fill: 'orangeLight', stroke: 'orange', title: 'Back up first', sub: 'Take a Supabase backup before every release. Migrations normally only add things, but a backup makes any mistake reversible.', titleSize: 21, subSize: 17 });
   b += box(810, 320, 760, 190, { fill: 'redLight', stroke: 'red', title: 'Secrets never go in Git', sub: 'Passwords and keys live only in Render’s settings and a local .env file (which Git ignores). The server refuses to start in production with unsafe values.', titleSize: 21, subSize: 17 });
   save('14-deploy-flow', W, H, b);
 }
@@ -560,6 +560,92 @@ function save(name, w, h, body) {
   });
   b += txt(800, 670, 'Sizes are typical, not exact. Lists load the thumbnail, so they open fast on mobile data. Older photos stay as they were.', { size: 18, color: 'grey', italic: true });
   save('15-photo-uploads', W, H, b);
+}
+
+// ── 16 How the components connect ────────────────────────────────────
+{
+  const W = 1600, H = 800; let b = '';
+  const g = (x, y, w, h, t, sub, col, light) => { b += box(x, y, w, h, { fill: light, stroke: col, sw: 3, title: t, sub, titleSize: 22, subSize: 16 }); };
+  b += `<rect x="335" y="14" width="300" height="552" rx="20" fill="none" stroke="${c('tealMid')}" stroke-width="2.5" stroke-dasharray="9 7"/>`;
+  for (const y of [150, 320, 490]) b += arrow(268, y, 330, y, { color: 'tealMid' });
+  g(30, 90, 235, 120, 'Accounts', 'who you are, where you live', 'tealMid', 'tealPale');
+  g(350, 30, 270, 110, 'Marketplace', 'products, sizes, options', 'green', 'greenLight');
+  g(350, 160, 270, 110, 'Food', 'vendors, menus, extras', 'green', 'greenLight');
+  g(350, 290, 270, 110, 'Pre-orders', 'made after you order', 'green', 'greenLight');
+  g(350, 430, 270, 120, 'Laundry', 'price lists, 13 stages', 'purple', 'purpleLight');
+  g(30, 260, 235, 120, 'Settings', 'fees, days, switches', 'red', 'redLight');
+  g(30, 430, 235, 120, 'Clean-up jobs', 'cancel unpaid orders', 'red', 'redLight');
+  g(760, 140, 260, 150, 'Orders', 'prices, stock, delivery time', 'orange', 'orangeLight');
+  g(1130, 280, 210, 150, 'Payments', 'Paystack, refunds', 'orange', 'orangeLight');
+  g(1130, 520, 210, 130, 'Delivery', 'jobs, code, wallet', 'purple', 'purpleLight');
+  b += arrow(640, 85, 755, 175, { color: 'green', label: 'price, stock', lx: 715, ly: 98 });
+  b += arrow(640, 215, 755, 215, { color: 'green', label: 'dish price', lx: 690, ly: 196 });
+  b += arrow(640, 345, 755, 265, { color: 'green', label: 'makes an order', lx: 742, ly: 335 });
+  b += arrow(1023, 225, 1125, 310, { color: 'orange', label: '“order created”', lx: 1150, ly: 238 });
+  b += arrow(640, 490, 1125, 385, { color: 'purple', label: '“laundry booked”', lx: 870, ly: 412 });
+  b += arrow(1235, 433, 1235, 514, { color: 'orange', label: '“paid”', lx: 1282, ly: 475 });
+  b += box(1410, 30, 165, 620, { fill: 'amberLight', stroke: 'amber', sw: 3 });
+  b += txt(1492, 300, ['Notifi-', 'cations'], { size: 23, bold: true, color: 'amber', lh: 28 });
+  b += txt(1492, 385, ['in the app', 'and by push'], { size: 16, color: 'grey', lh: 22 });
+  b += arrow(0, 0, 0, 0, { path: 'M890,137 L890,70 L1404,70', color: 'amber', dash: true, label: 'news', lx: 1150, ly: 50 });
+  b += arrow(1343, 355, 1404, 355, { color: 'amber', dash: true }) + arrow(1343, 585, 1404, 585, { color: 'amber', dash: true });
+  b += arrow(0, 0, 0, 0, { path: 'M485,570 L485,625 L1060,625 L1125,605', color: 'purple', label: 'collect and return', lx: 780, ly: 605 });
+  b += box(30, 690, 1545, 90, { fill: 'tealPale', stroke: 'tealMid', title: 'Admin, support and promotions sit across all of these', sub: 'Admins see and change every part; help tickets and offers can be about any of them', titleSize: 20, subSize: 16, twrap: 80, wrap: 120 });
+  save('16-component-map', W, H, b);
+}
+
+// ── 17 One food order across every component ─────────────────────────
+{
+  const W = 1600, H = 820; let b = '';
+  const lanes = [['Customer app', 'tealMid', 'tealPale'], ['Food', 'green', 'greenLight'], ['Orders', 'orange', 'orangeLight'], ['Payments', 'purple', 'purpleLight'], ['Delivery', 'red', 'redLight'], ['Delivery app', 'tealMid', 'tealPale'], ['Notifications', 'amber', 'amberLight']];
+  const lh = 112, x0 = 215, cw = 152;
+  lanes.forEach(([t, col, light], i) => {
+    b += `<rect x="15" y="${12 + i * lh}" width="1570" height="${lh - 8}" rx="14" fill="${c(light)}" opacity="0.65"/>`;
+    b += txt(110, 12 + i * lh + (lh - 8) / 2, t, { size: 21, bold: true, color: col });
+  });
+  const steps = [[0, 'Picks a dish and extras'], [1, 'Gives the real prices'], [2, 'Makes the order'], [3, 'Opens the bill; customer pays'], [4, 'Opens the job once paid'], [5, 'A partner claims and collects'], [0, 'Shows the 6-digit code'], [4, 'Checks the code: delivered'], [6, 'Tells the customer at each step']];
+  const at = (i) => [x0 + i * cw, 12 + steps[i][0] * lh + 10];
+  for (let i = 0; i < steps.length - 1; i++) {
+    const [x1, y1] = at(i), [x2, y2] = at(i + 1), up = y2 < y1;
+    b += arrow(0, 0, 0, 0, { color: 'grey', path: `M${x1 + 136},${y1 + 42} L${x2 + 68},${y1 + 42} L${x2 + 68},${up ? y2 + 88 : y2 - 5}` });
+  }
+  steps.forEach(([l, t], i) => {
+    const [x, y] = at(i), col = lanes[l][1];
+    b += box(x, y, 136, 84, { fill: 'white', stroke: col, sw: 2.5, r: 12 });
+    b += txt(x + 68, y + 44, wrap(t, 15), { size: 15.5, valign: 'middle', lh: 19 });
+    b += badge(x + 6, y + 4, i + 1, { fill: col, r: 15, size: 15 });
+  });
+  save('17-order-across', W, H, b);
+}
+
+// ── 18 Pre-ordering ──────────────────────────────────────────────────
+{
+  const W = 1600, H = 720; let b = '';
+  b += txt(800, 40, 'A PRODUCT THAT IS MADE AFTER YOU ORDER IT', { size: 24, bold: true, color: 'teal' });
+  const st = [
+    ['Choose', 'Colour, size and how many; morning or afternoon', 'tealMid'],
+    ['Pre-order', 'The app shows the fee, the price and the arrival day', 'tealMid'],
+    ['Pay the fee', 'Only the commitment fee, within 48 hours', 'orange'],
+    ['Date is fixed', '3 days after the day the fee is paid', 'purple'],
+    ['It is made', 'The customer can follow it in the app', 'purple'],
+    ['Pay the price', 'By MoMo or card when it arrives', 'orange'],
+    ['Delivered', 'Handed over once the price is paid', 'green'],
+  ];
+  const bw = 196, gap = 28, y = 100, bh = 190;
+  st.forEach(([t, s, col], i) => {
+    const x = 30 + i * (bw + gap);
+    b += box(x, y, bw, bh, { fill: 'white', stroke: col, sw: 3, title: t, sub: s, titleSize: 21, subSize: 16.5 });
+    b += badge(x + bw / 2, y - 2, i + 1, { fill: col, r: 20, size: 19 });
+    if (i < st.length - 1) b += arrow(x + bw + 2, y + bh / 2, x + bw + gap - 2, y + bh / 2, { color: 'grey' });
+  });
+  b += box(30, 335, 490, 170, { fill: 'tealPale', stroke: 'tealMid', title: 'In stock or pre-order, never both', sub: 'An admin decides. Running out of stock does not turn a product into a pre-order.', titleSize: 21, subSize: 17 });
+  b += box(555, 335, 490, 170, { fill: 'amberLight', stroke: 'amber', title: 'Closed that day?', sub: 'The delivery moves to the next open day, and the customer sees that date before paying.', titleSize: 21, subSize: 17 });
+  b += box(1080, 335, 490, 170, { fill: 'redLight', stroke: 'red', title: 'Cancelled?', sub: 'By the customer: the fee is kept. By Fastermall: everything is refunded.', titleSize: 21, subSize: 17 });
+  b += txt(800, 560, 'EXAMPLE: TWO SHIRTS AT GH₵ 200 EACH', { size: 20, bold: true, color: 'grey' });
+  b += `<rect x="130" y="590" width="180" height="70" rx="12" fill="${c('orange')}"/>` + txt(220, 625, 'GH₵ 15 now', { size: 22, bold: true, color: 'white' });
+  b += `<rect x="322" y="590" width="1150" height="70" rx="12" fill="${c('green')}"/>` + txt(897, 625, 'GH₵ 400 when it arrives', { size: 22, bold: true, color: 'white' });
+  b += txt(800, 692, 'Fees: 15 normal, 30 medium, 50 heavy. Admins can change them and add a seasonal discount.', { size: 18, color: 'grey', italic: true });
+  save('18-preorder-flow', W, H, b);
 }
 
 Promise.all(jobs).then(() => console.log('images:', jobs.length)).catch((e) => { console.error(e); process.exit(1); });
