@@ -323,7 +323,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   /** Also run at startup and by an outside scheduler (see JobsService). */
   @OnEvent(JOBS_RUN_EVENT)
   async runScheduledJobs() {
-    await this.dateMissedPreOrders();
+    await this.dateMissedPreOrders().catch((e) => this.logger.error(`Could not look for undated pre-orders: ${(e as Error).message}`));
     return this.expireUnpaidOrders();
   }
 
@@ -813,7 +813,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
     // The code secrets and location fields never leave the server. (A
     // customer sees their code only when opening one order.)
-    return orders.map((order) =>
+    const current = await this.withCurrentEstimates(orders);
+    return current.map((order) =>
       withDeliveryWindow(
         order.delivery
           ? { ...order, delivery: stripDeliverySecrets(order.delivery) }
@@ -822,8 +823,28 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * The date of a pre-order counts from the day its fee is paid, so until
+   * then the customer sees the date for paying today, not the one from the
+   * day they ordered.
+   */
+  private async withCurrentEstimates<
+    T extends WindowFields & { isPreOrder: boolean; preOrderDateSetAt: Date | null; status: OrderStatus; payment?: { paidAt: Date | null } | null },
+  >(orders: T[]): Promise<T[]> {
+    const undated = (o: T) => o.isPreOrder && !o.preOrderDateSetAt && o.status === OrderStatus.PENDING;
+    if (!orders.some(undated)) return orders;
+    const { rules } = await this.windowRules();
+    const now = this.now();
+    return orders.map((order) => {
+      const saved = undated(order) && order.deliveryWindowStart ? windowStartingAt(order.deliveryWindowStart) : null;
+      if (!saved) return order;
+      const window = preOrderWindow(order.payment?.paidAt ?? now, saved.slot, rules, now);
+      return { ...order, deliveryWindowStart: window.start, deliveryWindowEnd: window.end };
+    });
+  }
+
   async findOne(id: string, customerId: string) {
-    const order = await this.prisma.order.findFirst({
+    const found = await this.prisma.order.findFirst({
       where: {
         id,
         customerId,
@@ -841,10 +862,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       },
     });
 
-    if (!order) {
+    if (!found) {
       throw new NotFoundException('Order not found');
     }
 
+    const [order] = await this.withCurrentEstimates([found]);
     let delivery = order.delivery;
 
     if (delivery?.deliveryCodeEncrypted) {
@@ -1478,7 +1500,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       select: { id: true, payment: { select: { paidAt: true } } },
       take: 200,
     });
-    for (const { id, payment } of missed) await this.setPreOrderDate({ orderId: id, paidAt: payment?.paidAt });
+    for (const { id, payment } of missed) {
+      await this.setPreOrderDate({ orderId: id, paidAt: payment?.paidAt }).catch((e) =>
+        this.logger.error(`Could not set the date of pre-order ${id}: ${(e as Error).message}`),
+      );
+    }
   }
 
   /** The windows a pre-order can be delivered in: bookable now, starting within 3 days. */

@@ -179,7 +179,46 @@ describe('paying the fee fixes the date', () => {
   });
 });
 
+describe('the date shown before the fee is paid', () => {
+  // Placed on Monday for Thursday afternoon; now it is Wednesday.
+  const now = '2026-12-23T08:00:00Z';
+  const shown = async (extra: any) => {
+    const { svc, prisma } = setup({ now, closedDates: ['2026-12-26'] });
+    const order = placed({ items: [], delivery: null, ...extra });
+    prisma.order.findFirst.mockResolvedValue(order);
+    prisma.order.findMany.mockResolvedValue([order]);
+    const one = await svc.findOne('o1', 'u1');
+    const [listed] = await svc.findMyOrders('u1');
+    expect(listed.deliveryWindow).toEqual(one.deliveryWindow);
+    expect(new Date(one.deliveryWindowStart).toISOString()).toBe(one.deliveryWindow.start);
+    return one.deliveryWindow.start;
+  };
+
+  it('is the date for paying today, closed days skipped', async () => {
+    await expect(shown({})).resolves.toBe('2026-12-27T16:00:00.000Z');
+  });
+
+  it.each([
+    ['once the fee is paid', { preOrderDateSetAt: new Date('2026-12-21T10:00:00Z') }],
+    ['on a cancelled one', { status: 'CANCELLED' }],
+    ['on an ordinary order', { isPreOrder: false }],
+  ])('stays as saved %s', async (_n, extra) => {
+    await expect(shown(extra)).resolves.toBe('2026-12-24T16:00:00.000Z');
+  });
+});
+
 describe('not paying, and cancelling', () => {
+  it('a problem dating one pre-order never stops unpaid orders from expiring', async () => {
+    const { svc, prisma } = setup();
+    prisma.order.findMany.mockImplementation(async ({ where }: any) => (where.preOrderDateSetAt === null ? [{ id: 'bad' }, { id: 'o2' }] : []));
+    svc.setPreOrderDate = jest.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined);
+    svc.logger.error = jest.fn();
+    svc.expireUnpaidOrders = jest.fn().mockResolvedValue(0);
+    await svc.runScheduledJobs();
+    expect(svc.setPreOrderDate).toHaveBeenCalledTimes(2);
+    expect(svc.expireUnpaidOrders).toHaveBeenCalled();
+  });
+
   it('the 30-minute rule skips pre-orders; the 48-hour one covers them', async () => {
     const { svc, prisma } = setup();
     await svc.expireUnpaidOrders(new Date('2026-12-23T10:00:00Z'));
