@@ -95,6 +95,9 @@ export class PreOrdersService {
   // ───────── Customer ─────────
 
   async create(customerId: string, dto: CreatePreOrderDto) {
+    if (this.settings && (await this.settings.getAll()).customPreOrdersEnabled === false) {
+      throw new ConflictException({ message: 'Update the app to pre-order.', code: 'CUSTOM_PREORDERS_OFF' });
+    }
     const specifications = this.cleanSpecifications(dto.specifications);
 
     if (dto.variantId && !dto.productId) {

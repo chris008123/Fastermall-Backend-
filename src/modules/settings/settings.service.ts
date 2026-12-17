@@ -63,6 +63,12 @@ export interface PlatformSettings {
   marketplaceClosedWeekdays: number[];
   /** Single days with no marketplace deliveries (holidays), "YYYY-MM-DD". */
   marketplaceClosedDates: string[];
+  /**
+   * Whether customers can send pre-order requests for a quote. On by default
+   * for apps from before 16 Dec 2026; switch it off once the app that
+   * pre-orders products directly is out. Quotes already sent still work.
+   */
+  customPreOrdersEnabled: boolean;
 }
 
 export type SettingKey = keyof PlatformSettings;
@@ -127,6 +133,7 @@ const RULES: Record<SettingKey, Rule> = {
     Array.isArray(v) && v.length <= 200 && v.every((d) => typeof d === 'string' && isCalendarDate(d))
       ? null
       : 'must be a list of at most 200 dates written YYYY-MM-DD',
+  customPreOrdersEnabled: (v) => (typeof v === 'boolean' ? null : 'must be true or false'),
 };
 
 /** A real calendar day written YYYY-MM-DD (so 2026-02-30 is refused). */
@@ -176,6 +183,7 @@ export class SettingsService {
       marketplaceWindowCapacity: 0,
       marketplaceClosedWeekdays: [],
       marketplaceClosedDates: [],
+      customPreOrdersEnabled: true,
     };
   }
 

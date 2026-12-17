@@ -46,8 +46,33 @@ function setup(request: any = null) {
   };
   const svc = new PreOrdersService(prisma, storage as any, { get: () => undefined } as any, orders as any, events as any, settings as any);
   (svc as any).now = () => NOW;
-  return { svc, prisma, storage, events, orders };
+  return { svc, prisma, storage, events, orders, settings };
 }
+
+describe('custom requests switched off (16 Dec 2026: pre-order products are ordered without a quote)', () => {
+  const off = (request: any = null) => {
+    const s = setup(request);
+    s.settings.getAll.mockResolvedValue({ customPreOrdersEnabled: false } as any);
+    return s;
+  };
+
+  it('a new request is refused', async () => {
+    const { svc, prisma } = off();
+    await expect(svc.create('c1', { productId: 'shoe', description: 'x'.repeat(12) })).rejects.toMatchObject({
+      response: { code: 'CUSTOM_PREORDERS_OFF', message: 'Update the app to pre-order.' },
+    });
+    expect(prisma.preOrderRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('a quote already sent can still be accepted, declined or cancelled', async () => {
+    const quoted = { id: 'pre1', customerId: 'c1', status: 'QUOTED', quotedPrice: '450', commitmentFee: '27', description: 'x' };
+    const { svc, orders } = off(quoted);
+    await svc.accept('c1', 'pre1', { addressLabel: 'Pent' });
+    expect(orders.createPreOrderOrder).toHaveBeenCalled();
+    await expect(svc.decline('c1', 'pre1')).resolves.toBeDefined();
+    await expect(svc.cancel('c1', 'pre1')).resolves.toBeDefined();
+  });
+});
 
 describe('customer: making a request', () => {
   it('a design of a pre-orderable product, with specifications', async () => {

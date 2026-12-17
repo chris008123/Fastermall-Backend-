@@ -49,6 +49,10 @@ export class UpdateSettingsDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100)
   commitmentDiscountPercent?: number;
 
+  // Pre-order requests for a quote (older apps). Off: new ones are refused.
+  @IsOptional() @IsBoolean()
+  customPreOrdersEnabled?: boolean;
+
   // Marketplace delivery windows: most orders per window (0 = no limit),
   // weekdays closed every week (0 = Sunday ... 6 = Saturday) and closed
   // dates (holidays). The service checks them again.

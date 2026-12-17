@@ -24,12 +24,17 @@ describe('UpdateSettingsDto', () => {
     marketplaceWindowCapacity: 40,
     marketplaceClosedWeekdays: [0],
     marketplaceClosedDates: ['2026-12-25'],
+    customPreOrdersEnabled: false,
   };
 
   it.each(SETTING_KEYS)('accepts %s', async (key) => {
     expect(key in sample).toBe(true);
     const dto = plainToInstance(UpdateSettingsDto, { [key]: sample[key] });
     expect(await validate(dto, opts)).toHaveLength(0);
+  });
+
+  it('custom pre-order requests are one of the settings', () => {
+    expect(SETTING_KEYS).toContain('customPreOrdersEnabled');
   });
 
   it('refuses an unknown setting', async () => {
