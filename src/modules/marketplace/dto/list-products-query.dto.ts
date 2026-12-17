@@ -75,4 +75,12 @@ export class ListProductsQueryDto {
   )
   @IsBoolean()
   inStock?: boolean;
+
+  // ?preOrder=true lists only products made after ordering, false only the others.
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  preOrder?: boolean;
 }

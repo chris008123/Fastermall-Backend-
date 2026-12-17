@@ -193,6 +193,7 @@ export class MarketplaceService {
         : {}),
       ...(Object.keys(price).length > 0 ? { price } : {}),
       ...(params.inStock ? { stock: { gt: 0 } } : {}),
+      ...(params.preOrder !== undefined ? { allowsPreOrder: params.preOrder } : {}),
       ...(params.minRating !== undefined
         ? { rating: { gte: params.minRating } }
         : {}),

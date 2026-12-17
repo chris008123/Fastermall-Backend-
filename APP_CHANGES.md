@@ -1016,6 +1016,7 @@ Design: `docs/superpowers/specs/2026-12-16-variable-products-and-preorders-desig
 
 **Customer app: pre-orders**
 - `allowsPreOrder: true` now means a pre-order product: no stock, pre-order only. Never offer it on an in-stock product that has run out.
+- `GET /marketplace/products?preOrder=true` lists only pre-order products, `false` only the others.
 - `GET /orders/preorder-preview?productId=&quantity=`: `{ fee, dueOnDelivery, payWithinHours, windows: { MORNING, AFTERNOON } }`, each window `{ slot, start, end, label }`, for paying now.
 - `POST /orders/preorder` `{ productId, sizeId?, optionIds?, quantity, slot: "MORNING" | "AFTERNOON", addressId? or addressLabel, notes? }` with an `Idempotency-Key` returns the order. Then pay the fee with `POST /payments/initialize { orderId }`, and on delivery the price with `purpose: "BALANCE"`.
 - Errors: 400 `NOT_A_PREORDER`, `SIZE_REQUIRED`, `SIZE_NOT_FOUND`, `OPTION_REQUIRED`, `OPTION_NOT_AVAILABLE`, `ADDRESS_REQUIRED`; 409 `TOO_MANY_UNPAID_ORDERS`; 409 `PREORDER_LAPSED` when paying after 48 hours.

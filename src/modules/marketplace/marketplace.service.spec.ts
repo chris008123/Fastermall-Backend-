@@ -62,6 +62,23 @@ describe('MarketplaceService.findAllProducts', () => {
   });
 
   it.each([
+    ['true', true],
+    ['false', false],
+  ])('preOrder=%s lists only pre-order products, or only the others', async (text, value) => {
+    const { dto, errors } = parse({ preOrder: text });
+    expect(errors).toHaveLength(0);
+    const { svc, prisma } = setup();
+    await svc.findAllProducts(dto as any);
+    expect(prisma.product.findMany.mock.calls[0][0].where.allowsPreOrder).toBe(value);
+  });
+
+  it('lists both kinds when preOrder is left out', async () => {
+    const { svc, prisma } = setup();
+    await svc.findAllProducts({});
+    expect(prisma.product.findMany.mock.calls[0][0].where).not.toHaveProperty('allowsPreOrder');
+  });
+
+  it.each([
     [undefined, { createdAt: 'desc' }],
     ['relevance', { createdAt: 'desc' }],
     ['price_asc', { price: 'asc' }],
